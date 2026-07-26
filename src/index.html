@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GameChanger Stats Extractor</title>
+<style>/*__CSS__*/</style>
+</head>
+<body>
+
+<header>
+  <h1>GameChanger Stats Extractor</h1>
+  <p>Pulls every player stat line your GameChanger account can see, then filters it by team,
+     season and individual games and exports to Excel, CSV or plaintext.</p>
+</header>
+
+<main>
+
+<section>
+  <h2>Step 1 · Get your data</h2>
+
+  <div class="note">
+    GameChanger has no public API, and your browser will not let this page call their
+    private one from a different origin. So the data is fetched by a snippet that runs on
+    the GameChanger tab itself, where your existing login already works. Nothing is sent
+    anywhere — the snippet saves a file, and this page reads it locally.
+  </div>
+
+  <ol class="steps">
+    <li>Sign in at <code>web.gc.com</code> in another tab.</li>
+    <li>Press <strong>Copy capture snippet</strong> below.</li>
+    <li>On the GameChanger tab, open DevTools (<code>F12</code>, or <code>⌥⌘I</code> on a Mac),
+        go to <strong>Console</strong>, paste, and press Enter.</li>
+    <li>It crawls your teams and box scores and downloads
+        <code>gamechanger-capture-….json</code>.</li>
+    <li>Drop that file here.</li>
+  </ol>
+
+  <div class="actions">
+    <button type="button" class="primary" id="copySnippet">Copy capture snippet</button>
+    <input type="file" id="file" accept="application/json,.json">
+  </div>
+  <textarea id="snippetBox" class="hidden" rows="6" spellcheck="false"
+            aria-label="Capture snippet"></textarea>
+
+  <details>
+    <summary>Nothing came back? Teach the snippet your account's endpoints</summary>
+    <p class="muted">
+      The snippet guesses among a list of known API paths. If GameChanger has changed them,
+      run <code>__gcExtract.watch()</code> in the console, click through a team, a season and
+      one box score in the app, then run <code>__gcExtract.stop()</code> followed by
+      <code>__gcExtract.run()</code>. It records the real endpoints from the app's own
+      traffic and crawls those instead.
+    </p>
+  </details>
+
+  <details>
+    <summary>Other ways to load data</summary>
+    <div class="row" style="margin-bottom:0.8rem">
+      <div class="field" style="flex:1 1 100%">
+        <label for="pasteJson">Paste capture JSON</label>
+        <textarea id="pasteJson" rows="4" spellcheck="false"
+                  placeholder='{"gcExtractVersion":1,…}'></textarea>
+      </div>
+    </div>
+    <button type="button" class="small" id="pasteLoad">Load pasted JSON</button>
+
+    <p class="muted" style="margin-top:1rem">
+      <strong>Direct connection (advanced).</strong> Works only if GameChanger's API sends
+      permissive CORS headers, or if you serve this page from an origin they allow.
+      Otherwise the browser blocks it and you should use the snippet above.
+    </p>
+    <div class="row">
+      <div class="field">
+        <label for="apiBase">API base URL</label>
+        <input type="text" id="apiBase" placeholder="https://api.team-manager.gc.com">
+      </div>
+      <div class="field">
+        <label for="token">Auth token (optional)</label>
+        <input type="password" id="token" placeholder="JWT from the GameChanger tab">
+      </div>
+      <div class="field" style="flex:0 0 auto">
+        <button type="button" id="connect">Connect</button>
+      </div>
+    </div>
+  </details>
+
+  <div class="status" id="status">Waiting for a capture file.</div>
+</section>
+
+<div id="workspace" class="hidden">
+
+  <section>
+    <h2>Step 2 · Choose team and season</h2>
+    <div class="row">
+      <div class="field">
+        <label for="team">Team</label>
+        <select id="team"></select>
+      </div>
+      <div class="field">
+        <label for="season">Season</label>
+        <select id="season"></select>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Step 3 · Filter games</h2>
+    <div class="row" style="margin-bottom:0.75rem">
+      <div class="field">
+        <label for="gameSearch">Search games</label>
+        <input type="text" id="gameSearch" placeholder="Opponent or date">
+      </div>
+      <div class="field" style="flex:0 0 auto">
+        <div class="actions">
+          <button type="button" class="small" id="selectAll">Select all</button>
+          <button type="button" class="small" id="selectNone">Clear</button>
+        </div>
+      </div>
+    </div>
+    <div class="games" id="games"></div>
+    <div class="status" id="gameCount"></div>
+  </section>
+
+  <section>
+    <h2>Step 4 · Review and export</h2>
+    <div class="tabs" id="categories"></div>
+
+    <div class="row" style="margin-bottom:0.9rem">
+      <label class="checkbox" id="useSeasonTotalsWrap">
+        <input type="checkbox" id="useSeasonTotals" checked>
+        Use GameChanger's season totals when all games are selected
+      </label>
+      <label class="checkbox">
+        <input type="checkbox" id="perGame">
+        One row per player per game
+      </label>
+    </div>
+    <p class="muted" id="modeNote"></p>
+
+    <div id="preview"></div>
+    <div class="status" id="rowCount"></div>
+
+    <div class="actions" style="margin-top:1rem">
+      <button type="button" class="primary" id="exportXlsx">Export Excel (.xlsx)</button>
+      <button type="button" id="exportCsv">Export CSV</button>
+      <button type="button" id="exportText">Export plaintext</button>
+    </div>
+    <p class="muted" style="margin-top:0.6rem">
+      Excel gets one sheet per stat category plus a summary of the filters used.
+      CSV exports the category shown above. Plaintext writes every category as
+      aligned tables.
+    </p>
+  </section>
+
+</div>
+</main>
+
+<!-- The capture snippet, kept verbatim so the copy button hands over exactly what runs here. -->
+<script type="text/plain" id="capture-source">/*__CAPTURE_TEXT__*/</script>
+
+<script>/*__CAPTURE__*/</script>
+<script>/*__NORMALIZE__*/</script>
+<script>/*__EXPORT__*/</script>
+<script>/*__APP__*/</script>
+
+</body>
+</html>

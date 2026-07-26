@@ -1,0 +1,2827 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GameChanger Stats Extractor</title>
+<style>:root {
+  --bg: #f6f7f9;
+  --panel: #ffffff;
+  --ink: #16191d;
+  --muted: #6b7280;
+  --line: #e3e6ea;
+  --accent: #0b7a5a;
+  --accent-ink: #ffffff;
+  --warn-bg: #fff8e6;
+  --warn-line: #f0d590;
+  --radius: 10px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14161a;
+    --panel: #1c1f25;
+    --ink: #e8eaed;
+    --muted: #9aa2ad;
+    --line: #2c3138;
+    --accent: #21c08b;
+    --accent-ink: #0d1512;
+    --warn-bg: #2a2418;
+    --warn-line: #5a4a24;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 0 0 4rem;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+header {
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  padding: 1.25rem 1.5rem;
+}
+
+header h1 { margin: 0; font-size: 1.2rem; letter-spacing: -0.01em; }
+header p { margin: 0.35rem 0 0; color: var(--muted); font-size: 0.9rem; max-width: 70ch; }
+
+main { max-width: 1180px; margin: 0 auto; padding: 1.5rem; }
+
+section {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1.1rem 1.25rem;
+  margin-bottom: 1.1rem;
+}
+
+section > h2 {
+  margin: 0 0 0.85rem;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--muted);
+}
+
+.row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end; }
+.field { display: flex; flex-direction: column; gap: 0.3rem; min-width: 190px; flex: 1 1 190px; }
+.field label { font-size: 0.78rem; color: var(--muted); font-weight: 600; }
+
+select, input[type="text"], input[type="date"], input[type="password"], textarea {
+  font: inherit;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 0.5rem 0.6rem;
+  width: 100%;
+}
+
+textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+
+button {
+  font: inherit;
+  font-weight: 600;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: 7px;
+  padding: 0.5rem 0.9rem;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button.small { padding: 0.3rem 0.6rem; font-size: 0.82rem; font-weight: 500; }
+
+.tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.9rem; }
+.tabs button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+
+.games {
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 0.4rem;
+}
+
+.games label {
+  display: flex;
+  gap: 0.55rem;
+  align-items: baseline;
+  padding: 0.3rem 0.45rem;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 0.88rem;
+}
+
+.games label:hover { background: var(--bg); }
+.games .date { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
+.games .empty { color: var(--muted); padding: 0.6rem; font-size: 0.88rem; }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 7px; }
+
+table { border-collapse: collapse; width: 100%; font-size: 0.86rem; }
+th, td { padding: 0.42rem 0.6rem; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); }
+th:first-child, td:first-child,
+th:nth-child(2), td:nth-child(2) { text-align: left; }
+thead th { position: sticky; top: 0; background: var(--panel); cursor: pointer; user-select: none; font-size: 0.78rem; }
+thead th:hover { color: var(--accent); }
+tbody tr:hover { background: var(--bg); }
+td { font-variant-numeric: tabular-nums; }
+
+.note {
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-line);
+  border-radius: 7px;
+  padding: 0.75rem 0.9rem;
+  font-size: 0.87rem;
+  margin-bottom: 1rem;
+}
+
+.note code, code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+  background: rgba(128, 128, 128, 0.16);
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+}
+
+.muted { color: var(--muted); font-size: 0.85rem; }
+.status { margin-top: 0.75rem; font-size: 0.87rem; color: var(--muted); min-height: 1.2em; }
+.status.error { color: #c0392b; }
+
+@media (prefers-color-scheme: dark) { .status.error { color: #ff8a75; } }
+
+ol.steps { margin: 0 0 0.9rem; padding-left: 1.3rem; font-size: 0.9rem; }
+ol.steps li { margin-bottom: 0.35rem; }
+
+details { margin-top: 0.6rem; }
+details summary { cursor: pointer; font-size: 0.87rem; color: var(--muted); font-weight: 600; }
+details[open] summary { margin-bottom: 0.6rem; }
+
+.hidden { display: none !important; }
+.checkbox { display: flex; align-items: center; gap: 0.45rem; font-size: 0.88rem; }
+.checkbox input { width: auto; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>GameChanger Stats Extractor</h1>
+  <p>Pulls every player stat line your GameChanger account can see, then filters it by team,
+     season and individual games and exports to Excel, CSV or plaintext.</p>
+</header>
+
+<main>
+
+<section>
+  <h2>Step 1 · Get your data</h2>
+
+  <div class="note">
+    GameChanger has no public API, and your browser will not let this page call their
+    private one from a different origin. So the data is fetched by a snippet that runs on
+    the GameChanger tab itself, where your existing login already works. Nothing is sent
+    anywhere — the snippet saves a file, and this page reads it locally.
+  </div>
+
+  <ol class="steps">
+    <li>Sign in at <code>web.gc.com</code> in another tab.</li>
+    <li>Press <strong>Copy capture snippet</strong> below.</li>
+    <li>On the GameChanger tab, open DevTools (<code>F12</code>, or <code>⌥⌘I</code> on a Mac),
+        go to <strong>Console</strong>, paste, and press Enter.</li>
+    <li>It crawls your teams and box scores and downloads
+        <code>gamechanger-capture-….json</code>.</li>
+    <li>Drop that file here.</li>
+  </ol>
+
+  <div class="actions">
+    <button type="button" class="primary" id="copySnippet">Copy capture snippet</button>
+    <input type="file" id="file" accept="application/json,.json">
+  </div>
+  <textarea id="snippetBox" class="hidden" rows="6" spellcheck="false"
+            aria-label="Capture snippet"></textarea>
+
+  <details>
+    <summary>Nothing came back? Teach the snippet your account's endpoints</summary>
+    <p class="muted">
+      The snippet guesses among a list of known API paths. If GameChanger has changed them,
+      run <code>__gcExtract.watch()</code> in the console, click through a team, a season and
+      one box score in the app, then run <code>__gcExtract.stop()</code> followed by
+      <code>__gcExtract.run()</code>. It records the real endpoints from the app's own
+      traffic and crawls those instead.
+    </p>
+  </details>
+
+  <details>
+    <summary>Other ways to load data</summary>
+    <div class="row" style="margin-bottom:0.8rem">
+      <div class="field" style="flex:1 1 100%">
+        <label for="pasteJson">Paste capture JSON</label>
+        <textarea id="pasteJson" rows="4" spellcheck="false"
+                  placeholder='{"gcExtractVersion":1,…}'></textarea>
+      </div>
+    </div>
+    <button type="button" class="small" id="pasteLoad">Load pasted JSON</button>
+
+    <p class="muted" style="margin-top:1rem">
+      <strong>Direct connection (advanced).</strong> Works only if GameChanger's API sends
+      permissive CORS headers, or if you serve this page from an origin they allow.
+      Otherwise the browser blocks it and you should use the snippet above.
+    </p>
+    <div class="row">
+      <div class="field">
+        <label for="apiBase">API base URL</label>
+        <input type="text" id="apiBase" placeholder="https://api.team-manager.gc.com">
+      </div>
+      <div class="field">
+        <label for="token">Auth token (optional)</label>
+        <input type="password" id="token" placeholder="JWT from the GameChanger tab">
+      </div>
+      <div class="field" style="flex:0 0 auto">
+        <button type="button" id="connect">Connect</button>
+      </div>
+    </div>
+  </details>
+
+  <div class="status" id="status">Waiting for a capture file.</div>
+</section>
+
+<div id="workspace" class="hidden">
+
+  <section>
+    <h2>Step 2 · Choose team and season</h2>
+    <div class="row">
+      <div class="field">
+        <label for="team">Team</label>
+        <select id="team"></select>
+      </div>
+      <div class="field">
+        <label for="season">Season</label>
+        <select id="season"></select>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Step 3 · Filter games</h2>
+    <div class="row" style="margin-bottom:0.75rem">
+      <div class="field">
+        <label for="gameSearch">Search games</label>
+        <input type="text" id="gameSearch" placeholder="Opponent or date">
+      </div>
+      <div class="field" style="flex:0 0 auto">
+        <div class="actions">
+          <button type="button" class="small" id="selectAll">Select all</button>
+          <button type="button" class="small" id="selectNone">Clear</button>
+        </div>
+      </div>
+    </div>
+    <div class="games" id="games"></div>
+    <div class="status" id="gameCount"></div>
+  </section>
+
+  <section>
+    <h2>Step 4 · Review and export</h2>
+    <div class="tabs" id="categories"></div>
+
+    <div class="row" style="margin-bottom:0.9rem">
+      <label class="checkbox" id="useSeasonTotalsWrap">
+        <input type="checkbox" id="useSeasonTotals" checked>
+        Use GameChanger's season totals when all games are selected
+      </label>
+      <label class="checkbox">
+        <input type="checkbox" id="perGame">
+        One row per player per game
+      </label>
+    </div>
+    <p class="muted" id="modeNote"></p>
+
+    <div id="preview"></div>
+    <div class="status" id="rowCount"></div>
+
+    <div class="actions" style="margin-top:1rem">
+      <button type="button" class="primary" id="exportXlsx">Export Excel (.xlsx)</button>
+      <button type="button" id="exportCsv">Export CSV</button>
+      <button type="button" id="exportText">Export plaintext</button>
+    </div>
+    <p class="muted" style="margin-top:0.6rem">
+      Excel gets one sheet per stat category plus a summary of the filters used.
+      CSV exports the category shown above. Plaintext writes every category as
+      aligned tables.
+    </p>
+  </section>
+
+</div>
+</main>
+
+<!-- The capture snippet, kept verbatim so the copy button hands over exactly what runs here. -->
+<script type="text/plain" id="capture-source">/*
+ * gc-extract capture script
+ * -------------------------
+ * Runs inside the logged-in GameChanger web app (https://web.gc.com) so that it
+ * can reuse the app's own session. Crawls every team / season / game / player
+ * stat line the account can see and downloads the result as a JSON bundle,
+ * which gc-extract.html then turns into Excel / CSV / plaintext.
+ *
+ * GameChanger publishes no API documentation, so nothing here assumes an exact
+ * endpoint. Every resource is looked up through a list of candidate paths, and
+ * whichever one answers 200 first is cached and reused. `watch()` mode can also
+ * learn real paths straight from the app's own network traffic.
+ *
+ * Usage in the browser console:
+ *   __gcExtract.run()      crawl everything and download the bundle
+ *   __gcExtract.watch()    record the app's own API calls while you click around
+ *   __gcExtract.stop()     stop recording, fold what was learned into the crawler
+ *   __gcExtract.save()     re-download the last bundle
+ */
+(function () {
+  'use strict';
+
+  var VERSION = 1;
+
+  var API_BASES = [
+    'https://api.team-manager.gc.com',
+    'https://api.gc.com',
+    'https://api.team-manager.gc.com/v1'
+  ];
+
+  // Candidate paths per resource. `{...}` segments are filled from context.
+  var ROUTES = {
+    me: ['/me', '/users/me', '/user', '/users/self', '/accounts/me'],
+    teams: [
+      '/teams',
+      '/me/teams',
+      '/users/me/teams',
+      '/teams/mine',
+      '/users/{userId}/teams',
+      '/user_teams'
+    ],
+    seasons: [
+      '/teams/{teamId}/seasons',
+      '/teams/{teamId}/season',
+      '/seasons?team_id={teamId}',
+      '/teams/{teamId}/opponent_seasons'
+    ],
+    players: [
+      '/teams/{teamId}/players',
+      '/teams/{teamId}/roster',
+      '/teams/{teamId}/season_players',
+      '/teams/{teamId}/members',
+      '/teams/{teamId}/player_profiles'
+    ],
+    schedule: [
+      '/teams/{teamId}/schedule/events',
+      '/teams/{teamId}/schedule',
+      '/teams/{teamId}/events',
+      '/teams/{teamId}/games',
+      '/events?team_id={teamId}'
+    ],
+    seasonStats: [
+      '/teams/{teamId}/season-stats',
+      '/teams/{teamId}/season_stats',
+      '/teams/{teamId}/stats',
+      '/teams/{teamId}/stats/players',
+      '/teams/{teamId}/player-stats',
+      '/teams/{teamId}/player_stats',
+      '/stats/teams/{teamId}',
+      '/teams/{teamId}/seasons/{seasonId}/stats'
+    ],
+    gameStats: [
+      '/games/{gameId}/stats',
+      '/events/{gameId}/stats',
+      '/games/{gameId}/player-stats',
+      '/games/{gameId}/player_stats',
+      '/teams/{teamId}/games/{gameId}/stats',
+      '/teams/{teamId}/schedule/events/{gameId}/stats',
+      '/games/{gameId}/box-score',
+      '/games/{gameId}/boxscore',
+      '/events/{gameId}/box-score',
+      '/games/{gameId}'
+    ]
+  };
+
+  // Header shapes to try when authenticating. GameChanger has used more than
+  // one over the years; the first that produces a 200 wins.
+  var AUTH_STYLES = [
+    function (t) { return { 'gc-token': t }; },
+    function (t) { return { Authorization: 'Bearer ' + t }; },
+    function (t) { return { 'x-gc-token': t }; },
+    function (t) { return { 'gc-token': t, Authorization: 'Bearer ' + t }; },
+    function () { return {}; } // cookie-only session
+  ];
+
+  var state = {
+    base: null,
+    auth: null,
+    token: null,
+    resolved: {},   // resource -> winning path template
+    observed: [],   // learned from watch()
+    bundle: null,
+    watching: false
+  };
+
+  var log = function () {
+    var args = ['%c[gc-extract]', 'color:#0a7'].concat([].slice.call(arguments));
+    console.log.apply(console, args);
+  };
+
+  /* ---------------------------------------------------------------- tokens */
+
+  function looksLikeJwt(v) {
+    return typeof v === 'string' && /^ey[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\./.test(v);
+  }
+
+  // Walks arbitrary stored JSON looking for anything JWT-shaped.
+  function harvestTokens(value, depth, out) {
+    if (depth > 6 || value == null) return out;
+    if (typeof value === 'string') {
+      if (looksLikeJwt(value)) out.push(value);
+      else if (value.length < 200000 && /^[\[{]/.test(value.trim())) {
+        try { harvestTokens(JSON.parse(value), depth + 1, out); } catch (e) { /* not JSON */ }
+      }
+      return out;
+    }
+    if (typeof value === 'object') {
+      var keys = Object.keys(value);
+      for (var i = 0; i < keys.length; i++) harvestTokens(value[keys[i]], depth + 1, out);
+    }
+    return out;
+  }
+
+  function findTokens() {
+    var found = [];
+    [window.localStorage, window.sessionStorage].forEach(function (store) {
+      if (!store) return;
+      for (var i = 0; i < store.length; i++) {
+        var key = store.key(i);
+        try { harvestTokens(store.getItem(key), 0, found); } catch (e) { /* inaccessible */ }
+      }
+    });
+    document.cookie.split(';').forEach(function (pair) {
+      var v = pair.slice(pair.indexOf('=') + 1).trim();
+      try { v = decodeURIComponent(v); } catch (e) { /* leave raw */ }
+      if (looksLikeJwt(v)) found.push(v);
+    });
+    // Prefer the longest-lived token when several are present.
+    var unique = found.filter(function (t, i) { return found.indexOf(t) === i; });
+    return unique.sort(function (a, b) { return expiryOf(b) - expiryOf(a); });
+  }
+
+  function expiryOf(jwt) {
+    try {
+      var body = JSON.parse(atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+      return body.exp || 0;
+    } catch (e) { return 0; }
+  }
+
+  /* ------------------------------------------------------------- requests */
+
+  var nativeFetch = window.fetch.bind(window);
+
+  function request(path, opts) {
+    opts = opts || {};
+    var base = opts.base || state.base;
+    var url = /^https?:/.test(path) ? path : base + path;
+    var headers = { Accept: 'application/json' };
+    var auth = opts.auth || state.auth;
+    if (auth) Object.keys(auth).forEach(function (k) { headers[k] = auth[k]; });
+
+    return nativeFetch(url, { method: 'GET', headers: headers, credentials: 'include' })
+      .then(function (res) {
+        if (!res.ok) return { ok: false, status: res.status, url: url };
+        return res.text().then(function (text) {
+          var data;
+          try { data = JSON.parse(text); } catch (e) { return { ok: false, status: 415, url: url }; }
+          return { ok: true, status: res.status, url: url, data: data };
+        });
+      })
+      .catch(function (err) {
+        return { ok: false, status: 0, url: url, error: String(err && err.message || err) };
+      });
+  }
+
+  function fillPath(template, ctx) {
+    return template.replace(/\{(\w+)\}/g, function (whole, key) {
+      return ctx[key] == null ? whole : encodeURIComponent(ctx[key]);
+    });
+  }
+
+  // Tries every candidate path for a resource, caching whichever works so the
+  // remaining items in a crawl only cost one request each.
+  function resolve(resource, ctx, raw) {
+    ctx = ctx || {};
+    var candidates = ROUTES[resource].slice();
+    var learned = learnedRoutes(resource);
+    candidates = learned.concat(candidates.filter(function (c) { return learned.indexOf(c) < 0; }));
+
+    var cached = state.resolved[resource];
+    if (cached) candidates = [cached].concat(candidates.filter(function (c) { return c !== cached; }));
+
+    var i = 0;
+    function attempt() {
+      if (i >= candidates.length) return Promise.resolve(null);
+      var template = candidates[i++];
+      if (/\{\w+\}/.test(fillPath(template, ctx))) return attempt(); // unresolved placeholder
+      var path = fillPath(template, ctx);
+      return request(path).then(function (res) {
+        if (res.ok) {
+          state.resolved[resource] = template;
+          if (raw) raw[path] = res.data;
+          return res.data;
+        }
+        if (res.status === 401 || res.status === 403) throw new Error('auth-expired');
+        return attempt();
+      });
+    }
+    return attempt();
+  }
+
+  /* ------------------------------------------------------ shape tolerance */
+
+  // Responses come back as bare arrays, `{data:[...]}`, `{teams:[...]}`, or a
+  // single object depending on the endpoint. Pull the list out of any of them.
+  function asList(payload, hintKeys) {
+    if (!payload) return [];
+    if (Array.isArray(payload)) return payload;
+    if (typeof payload !== 'object') return [];
+
+    var keys = (hintKeys || []).concat(['data', 'items', 'results', 'records', 'rows']);
+    for (var i = 0; i < keys.length; i++) {
+      var v = payload[keys[i]];
+      if (Array.isArray(v)) return v;
+      if (v && typeof v === 'object' && !Array.isArray(v)) {
+        var nested = asList(v, hintKeys);
+        if (nested.length) return nested;
+      }
+    }
+    // Last resort: the longest array of objects anywhere shallow in the payload.
+    var best = [];
+    Object.keys(payload).forEach(function (k) {
+      var v = payload[k];
+      if (Array.isArray(v) && v.length > best.length && typeof v[0] === 'object') best = v;
+    });
+    if (best.length) return best;
+    return payload.id ? [payload] : [];
+  }
+
+  function idOf(obj) {
+    if (!obj || typeof obj !== 'object') return null;
+    var keys = ['id', '_id', 'uuid', 'team_id', 'teamId', 'game_id', 'gameId',
+      'event_id', 'eventId', 'season_id', 'seasonId'];
+    for (var i = 0; i < keys.length; i++) {
+      if (obj[keys[i]] != null) return String(obj[keys[i]]);
+    }
+    return null;
+  }
+
+  /* --------------------------------------------------------- watch / learn */
+
+  function templateOf(url) {
+    try {
+      var u = new URL(url);
+      var path = u.pathname.split('/').map(function (seg) {
+        if (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(seg)) return '{id}';
+        if (/^\d{4,}$/.test(seg)) return '{id}';
+        if (/^[0-9a-f]{24,}$/i.test(seg)) return '{id}';
+        return seg;
+      }).join('/');
+      return { origin: u.origin, path: path };
+    } catch (e) { return null; }
+  }
+
+  // Maps a learned template onto the placeholder names a resource expects.
+  function learnedRoutes(resource) {
+    var wanted = {
+      me: /\/(me|users?\/me|self)$/i,
+      teams: /teams\/?$/i,
+      seasons: /seasons?/i,
+      players: /(players|roster|members)/i,
+      schedule: /(schedule|events|games)\/?$/i,
+      seasonStats: /(season[-_]?stats|stats)/i,
+      gameStats: /(games|events)\/\{id\}.*(stats|box)/i
+    }[resource];
+    if (!wanted) return [];
+
+    var placeholder = {
+      seasons: 'teamId', players: 'teamId', schedule: 'teamId',
+      seasonStats: 'teamId', gameStats: 'gameId', teams: 'userId', me: null
+    }[resource];
+
+    var out = [];
+    state.observed.forEach(function (entry) {
+      if (!wanted.test(entry.path)) return;
+      var path = placeholder ? entry.path.replace(/\{id\}/g, '{' + placeholder + '}') : entry.path;
+      // A game-stats route carries both ids; the first is usually the team.
+      if (resource === 'gameStats' && /teams\/\{gameId\}/.test(path)) {
+        path = path.replace('teams/{gameId}', 'teams/{teamId}');
+      }
+      if (out.indexOf(path) < 0) out.push(path);
+    });
+    return out;
+  }
+
+  function watch() {
+    if (state.watching) { log('already watching'); return; }
+    state.watching = true;
+    var record = function (url, status) {
+      if (status && status >= 400) return;
+      var t = templateOf(url);
+      if (!t || !/gc\.com$/.test(new URL(t.origin).hostname.replace(/^.*?\./, '')) ) {
+        if (!t || t.origin.indexOf('gc.com') < 0) return;
+      }
+      if (t.origin.indexOf('gc.com') < 0) return;
+      if (!state.base) state.base = t.origin;
+      var known = state.observed.some(function (e) { return e.origin === t.origin && e.path === t.path; });
+      if (!known) { state.observed.push(t); log('learned', t.origin + t.path); }
+    };
+
+    window.fetch = function (input, init) {
+      var url = typeof input === 'string' ? input : (input && input.url);
+      return nativeFetch.apply(window, arguments).then(function (res) {
+        try { record(url, res.status); } catch (e) { /* ignore */ }
+        return res;
+      });
+    };
+
+    var open = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (method, url) {
+      this.addEventListener('load', function () { try { record(url, this.status); } catch (e) { /* ignore */ } });
+      return open.apply(this, arguments);
+    };
+    state.restoreXhrOpen = open;
+
+    log('watching. Open a team, a season and a box score in the app, then run __gcExtract.stop()');
+  }
+
+  function stop() {
+    window.fetch = nativeFetch;
+    if (state.restoreXhrOpen) XMLHttpRequest.prototype.open = state.restoreXhrOpen;
+    state.watching = false;
+    state.resolved = {};
+    log('stopped. Learned ' + state.observed.length + ' route(s). Now run __gcExtract.run()');
+    return state.observed.map(function (e) { return e.origin + e.path; });
+  }
+
+  /* ---------------------------------------------------------- connect/crawl */
+
+  function connect(options) {
+    var tokens = findTokens();
+    if (options && options.token) tokens = [options.token].concat(tokens);
+    var bases = state.base ? [state.base].concat(API_BASES) : API_BASES;
+    var attempts = [];
+    bases.forEach(function (base) {
+      AUTH_STYLES.forEach(function (style) {
+        if (tokens.length) {
+          tokens.slice(0, 3).forEach(function (tok) {
+            attempts.push({ base: base, auth: style(tok), token: tok });
+          });
+        } else {
+          attempts.push({ base: base, auth: style(''), token: null });
+        }
+      });
+    });
+    // Deduplicate the cookie-only style, which ignores the token.
+    var seen = {};
+    attempts = attempts.filter(function (a) {
+      var key = a.base + '|' + JSON.stringify(a.auth);
+      if (seen[key]) return false;
+      seen[key] = 1;
+      return true;
+    });
+
+    var i = 0;
+    function attempt() {
+      if (i >= attempts.length) return Promise.resolve(false);
+      var a = attempts[i++];
+      var probes = ROUTES.me.concat(['/teams']);
+      var j = 0;
+      function probe() {
+        if (j >= probes.length) return attempt();
+        var path = probes[j++];
+        return request(path, { base: a.base, auth: a.auth }).then(function (res) {
+          if (!res.ok) return probe();
+          state.base = a.base;
+          state.auth = a.auth;
+          state.token = a.token;
+          log('connected to ' + a.base + ' using ' + (Object.keys(a.auth)[0] || 'session cookie'));
+          return true;
+        });
+      }
+      return probe();
+    }
+    return attempt();
+  }
+
+  function crawl(options) {
+    options = options || {};
+    var raw = {};
+    var bundle = {
+      gcExtractVersion: VERSION,
+      capturedAt: new Date().toISOString(),
+      apiBase: null,
+      user: null,
+      teams: [],
+      raw: raw
+    };
+
+    if (options.base) state.base = String(options.base).replace(/\/+$/, '');
+
+    return connect(options).then(function (ok) {
+      if (!ok) {
+        throw new Error(
+          'Could not reach the GameChanger API. Make sure you are signed in at ' +
+          'web.gc.com and running this on that tab. If it still fails, run ' +
+          '__gcExtract.watch(), click through a team and a box score, then ' +
+          '__gcExtract.stop() and __gcExtract.run().'
+        );
+      }
+      bundle.apiBase = state.base;
+      return resolve('me', {}, raw);
+    }).then(function (me) {
+      bundle.user = me || null;
+      var userId = idOf(me) || (me && idOf(me.user));
+      return resolve('teams', { userId: userId }, raw);
+    }).then(function (teamsPayload) {
+      var teams = asList(teamsPayload, ['teams', 'team_list']);
+      log('found ' + teams.length + ' team(s)');
+      return sequence(teams, function (team) {
+        return crawlTeam(team, raw, options).then(function (t) { bundle.teams.push(t); });
+      });
+    }).then(function () {
+      state.bundle = bundle;
+      return bundle;
+    });
+  }
+
+  function crawlTeam(team, raw, options) {
+    var teamId = idOf(team);
+    var record = { id: teamId, team: team, seasons: [], players: [], games: [], seasonStats: null, gameStats: {} };
+    if (!teamId) return Promise.resolve(record);
+
+    log('crawling team ' + (team.name || teamId));
+
+    return resolve('seasons', { teamId: teamId }, raw).then(function (seasons) {
+      record.seasons = asList(seasons, ['seasons']);
+      return resolve('players', { teamId: teamId }, raw);
+    }).then(function (players) {
+      record.players = asList(players, ['players', 'roster', 'members']);
+      return resolve('schedule', { teamId: teamId }, raw);
+    }).then(function (schedule) {
+      record.games = asList(schedule, ['events', 'games', 'schedule']);
+      var seasonId = record.seasons.length ? idOf(record.seasons[0]) : null;
+      return resolve('seasonStats', { teamId: teamId, seasonId: seasonId }, raw);
+    }).then(function (stats) {
+      record.seasonStats = stats || null;
+      if (options.skipGames) return null;
+
+      var games = record.games.filter(function (g) {
+        var type = String(g.event_type || g.type || g.kind || 'game').toLowerCase();
+        return type.indexOf('practice') < 0;
+      });
+      log('  ' + games.length + ' game(s) to pull box scores for');
+      return sequence(games, function (game) {
+        var gameId = idOf(game);
+        if (!gameId) return Promise.resolve();
+        return resolve('gameStats', { teamId: teamId, gameId: gameId }, raw).then(function (gs) {
+          if (gs) record.gameStats[gameId] = gs;
+        });
+      }, 90);
+    }).then(function () {
+      return record;
+    });
+  }
+
+  // Serial with a small delay: this is somebody's personal account hitting an
+  // undocumented API, so it stays deliberately gentle rather than fast.
+  function sequence(items, fn, delayMs) {
+    delayMs = delayMs == null ? 60 : delayMs;
+    var i = 0;
+    function next() {
+      if (i >= items.length) return Promise.resolve();
+      var item = items[i++];
+      return Promise.resolve(fn(item)).then(function () {
+        return new Promise(function (r) { setTimeout(r, delayMs); });
+      }).then(next);
+    }
+    return next();
+  }
+
+  /* -------------------------------------------------------------- download */
+
+  function save(bundle) {
+    bundle = bundle || state.bundle;
+    if (!bundle) { log('nothing captured yet — run __gcExtract.run() first'); return; }
+    var blob = new Blob([JSON.stringify(bundle)], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'gamechanger-capture-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+    log('saved ' + a.download);
+  }
+
+  function run(options) {
+    log('starting capture…');
+    return crawl(options).then(function (bundle) {
+      var lines = bundle.teams.length + ' team(s), ' +
+        bundle.teams.reduce(function (n, t) { return n + t.games.length; }, 0) + ' game(s)';
+      log('done: ' + lines);
+      if (!options || options.download !== false) save(bundle);
+      return bundle;
+    }).catch(function (err) {
+      console.error('[gc-extract] ' + (err && err.message || err));
+      throw err;
+    });
+  }
+
+  window.__gcExtract = {
+    run: run,
+    watch: watch,
+    stop: stop,
+    save: save,
+    state: state,
+    routes: ROUTES
+  };
+
+  log('ready. Run __gcExtract.run() to capture your stats.');
+})();
+</script>
+
+<script>/*
+ * gc-extract capture script
+ * -------------------------
+ * Runs inside the logged-in GameChanger web app (https://web.gc.com) so that it
+ * can reuse the app's own session. Crawls every team / season / game / player
+ * stat line the account can see and downloads the result as a JSON bundle,
+ * which gc-extract.html then turns into Excel / CSV / plaintext.
+ *
+ * GameChanger publishes no API documentation, so nothing here assumes an exact
+ * endpoint. Every resource is looked up through a list of candidate paths, and
+ * whichever one answers 200 first is cached and reused. `watch()` mode can also
+ * learn real paths straight from the app's own network traffic.
+ *
+ * Usage in the browser console:
+ *   __gcExtract.run()      crawl everything and download the bundle
+ *   __gcExtract.watch()    record the app's own API calls while you click around
+ *   __gcExtract.stop()     stop recording, fold what was learned into the crawler
+ *   __gcExtract.save()     re-download the last bundle
+ */
+(function () {
+  'use strict';
+
+  var VERSION = 1;
+
+  var API_BASES = [
+    'https://api.team-manager.gc.com',
+    'https://api.gc.com',
+    'https://api.team-manager.gc.com/v1'
+  ];
+
+  // Candidate paths per resource. `{...}` segments are filled from context.
+  var ROUTES = {
+    me: ['/me', '/users/me', '/user', '/users/self', '/accounts/me'],
+    teams: [
+      '/teams',
+      '/me/teams',
+      '/users/me/teams',
+      '/teams/mine',
+      '/users/{userId}/teams',
+      '/user_teams'
+    ],
+    seasons: [
+      '/teams/{teamId}/seasons',
+      '/teams/{teamId}/season',
+      '/seasons?team_id={teamId}',
+      '/teams/{teamId}/opponent_seasons'
+    ],
+    players: [
+      '/teams/{teamId}/players',
+      '/teams/{teamId}/roster',
+      '/teams/{teamId}/season_players',
+      '/teams/{teamId}/members',
+      '/teams/{teamId}/player_profiles'
+    ],
+    schedule: [
+      '/teams/{teamId}/schedule/events',
+      '/teams/{teamId}/schedule',
+      '/teams/{teamId}/events',
+      '/teams/{teamId}/games',
+      '/events?team_id={teamId}'
+    ],
+    seasonStats: [
+      '/teams/{teamId}/season-stats',
+      '/teams/{teamId}/season_stats',
+      '/teams/{teamId}/stats',
+      '/teams/{teamId}/stats/players',
+      '/teams/{teamId}/player-stats',
+      '/teams/{teamId}/player_stats',
+      '/stats/teams/{teamId}',
+      '/teams/{teamId}/seasons/{seasonId}/stats'
+    ],
+    gameStats: [
+      '/games/{gameId}/stats',
+      '/events/{gameId}/stats',
+      '/games/{gameId}/player-stats',
+      '/games/{gameId}/player_stats',
+      '/teams/{teamId}/games/{gameId}/stats',
+      '/teams/{teamId}/schedule/events/{gameId}/stats',
+      '/games/{gameId}/box-score',
+      '/games/{gameId}/boxscore',
+      '/events/{gameId}/box-score',
+      '/games/{gameId}'
+    ]
+  };
+
+  // Header shapes to try when authenticating. GameChanger has used more than
+  // one over the years; the first that produces a 200 wins.
+  var AUTH_STYLES = [
+    function (t) { return { 'gc-token': t }; },
+    function (t) { return { Authorization: 'Bearer ' + t }; },
+    function (t) { return { 'x-gc-token': t }; },
+    function (t) { return { 'gc-token': t, Authorization: 'Bearer ' + t }; },
+    function () { return {}; } // cookie-only session
+  ];
+
+  var state = {
+    base: null,
+    auth: null,
+    token: null,
+    resolved: {},   // resource -> winning path template
+    observed: [],   // learned from watch()
+    bundle: null,
+    watching: false
+  };
+
+  var log = function () {
+    var args = ['%c[gc-extract]', 'color:#0a7'].concat([].slice.call(arguments));
+    console.log.apply(console, args);
+  };
+
+  /* ---------------------------------------------------------------- tokens */
+
+  function looksLikeJwt(v) {
+    return typeof v === 'string' && /^ey[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\./.test(v);
+  }
+
+  // Walks arbitrary stored JSON looking for anything JWT-shaped.
+  function harvestTokens(value, depth, out) {
+    if (depth > 6 || value == null) return out;
+    if (typeof value === 'string') {
+      if (looksLikeJwt(value)) out.push(value);
+      else if (value.length < 200000 && /^[\[{]/.test(value.trim())) {
+        try { harvestTokens(JSON.parse(value), depth + 1, out); } catch (e) { /* not JSON */ }
+      }
+      return out;
+    }
+    if (typeof value === 'object') {
+      var keys = Object.keys(value);
+      for (var i = 0; i < keys.length; i++) harvestTokens(value[keys[i]], depth + 1, out);
+    }
+    return out;
+  }
+
+  function findTokens() {
+    var found = [];
+    [window.localStorage, window.sessionStorage].forEach(function (store) {
+      if (!store) return;
+      for (var i = 0; i < store.length; i++) {
+        var key = store.key(i);
+        try { harvestTokens(store.getItem(key), 0, found); } catch (e) { /* inaccessible */ }
+      }
+    });
+    document.cookie.split(';').forEach(function (pair) {
+      var v = pair.slice(pair.indexOf('=') + 1).trim();
+      try { v = decodeURIComponent(v); } catch (e) { /* leave raw */ }
+      if (looksLikeJwt(v)) found.push(v);
+    });
+    // Prefer the longest-lived token when several are present.
+    var unique = found.filter(function (t, i) { return found.indexOf(t) === i; });
+    return unique.sort(function (a, b) { return expiryOf(b) - expiryOf(a); });
+  }
+
+  function expiryOf(jwt) {
+    try {
+      var body = JSON.parse(atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+      return body.exp || 0;
+    } catch (e) { return 0; }
+  }
+
+  /* ------------------------------------------------------------- requests */
+
+  var nativeFetch = window.fetch.bind(window);
+
+  function request(path, opts) {
+    opts = opts || {};
+    var base = opts.base || state.base;
+    var url = /^https?:/.test(path) ? path : base + path;
+    var headers = { Accept: 'application/json' };
+    var auth = opts.auth || state.auth;
+    if (auth) Object.keys(auth).forEach(function (k) { headers[k] = auth[k]; });
+
+    return nativeFetch(url, { method: 'GET', headers: headers, credentials: 'include' })
+      .then(function (res) {
+        if (!res.ok) return { ok: false, status: res.status, url: url };
+        return res.text().then(function (text) {
+          var data;
+          try { data = JSON.parse(text); } catch (e) { return { ok: false, status: 415, url: url }; }
+          return { ok: true, status: res.status, url: url, data: data };
+        });
+      })
+      .catch(function (err) {
+        return { ok: false, status: 0, url: url, error: String(err && err.message || err) };
+      });
+  }
+
+  function fillPath(template, ctx) {
+    return template.replace(/\{(\w+)\}/g, function (whole, key) {
+      return ctx[key] == null ? whole : encodeURIComponent(ctx[key]);
+    });
+  }
+
+  // Tries every candidate path for a resource, caching whichever works so the
+  // remaining items in a crawl only cost one request each.
+  function resolve(resource, ctx, raw) {
+    ctx = ctx || {};
+    var candidates = ROUTES[resource].slice();
+    var learned = learnedRoutes(resource);
+    candidates = learned.concat(candidates.filter(function (c) { return learned.indexOf(c) < 0; }));
+
+    var cached = state.resolved[resource];
+    if (cached) candidates = [cached].concat(candidates.filter(function (c) { return c !== cached; }));
+
+    var i = 0;
+    function attempt() {
+      if (i >= candidates.length) return Promise.resolve(null);
+      var template = candidates[i++];
+      if (/\{\w+\}/.test(fillPath(template, ctx))) return attempt(); // unresolved placeholder
+      var path = fillPath(template, ctx);
+      return request(path).then(function (res) {
+        if (res.ok) {
+          state.resolved[resource] = template;
+          if (raw) raw[path] = res.data;
+          return res.data;
+        }
+        if (res.status === 401 || res.status === 403) throw new Error('auth-expired');
+        return attempt();
+      });
+    }
+    return attempt();
+  }
+
+  /* ------------------------------------------------------ shape tolerance */
+
+  // Responses come back as bare arrays, `{data:[...]}`, `{teams:[...]}`, or a
+  // single object depending on the endpoint. Pull the list out of any of them.
+  function asList(payload, hintKeys) {
+    if (!payload) return [];
+    if (Array.isArray(payload)) return payload;
+    if (typeof payload !== 'object') return [];
+
+    var keys = (hintKeys || []).concat(['data', 'items', 'results', 'records', 'rows']);
+    for (var i = 0; i < keys.length; i++) {
+      var v = payload[keys[i]];
+      if (Array.isArray(v)) return v;
+      if (v && typeof v === 'object' && !Array.isArray(v)) {
+        var nested = asList(v, hintKeys);
+        if (nested.length) return nested;
+      }
+    }
+    // Last resort: the longest array of objects anywhere shallow in the payload.
+    var best = [];
+    Object.keys(payload).forEach(function (k) {
+      var v = payload[k];
+      if (Array.isArray(v) && v.length > best.length && typeof v[0] === 'object') best = v;
+    });
+    if (best.length) return best;
+    return payload.id ? [payload] : [];
+  }
+
+  function idOf(obj) {
+    if (!obj || typeof obj !== 'object') return null;
+    var keys = ['id', '_id', 'uuid', 'team_id', 'teamId', 'game_id', 'gameId',
+      'event_id', 'eventId', 'season_id', 'seasonId'];
+    for (var i = 0; i < keys.length; i++) {
+      if (obj[keys[i]] != null) return String(obj[keys[i]]);
+    }
+    return null;
+  }
+
+  /* --------------------------------------------------------- watch / learn */
+
+  function templateOf(url) {
+    try {
+      var u = new URL(url);
+      var path = u.pathname.split('/').map(function (seg) {
+        if (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(seg)) return '{id}';
+        if (/^\d{4,}$/.test(seg)) return '{id}';
+        if (/^[0-9a-f]{24,}$/i.test(seg)) return '{id}';
+        return seg;
+      }).join('/');
+      return { origin: u.origin, path: path };
+    } catch (e) { return null; }
+  }
+
+  // Maps a learned template onto the placeholder names a resource expects.
+  function learnedRoutes(resource) {
+    var wanted = {
+      me: /\/(me|users?\/me|self)$/i,
+      teams: /teams\/?$/i,
+      seasons: /seasons?/i,
+      players: /(players|roster|members)/i,
+      schedule: /(schedule|events|games)\/?$/i,
+      seasonStats: /(season[-_]?stats|stats)/i,
+      gameStats: /(games|events)\/\{id\}.*(stats|box)/i
+    }[resource];
+    if (!wanted) return [];
+
+    var placeholder = {
+      seasons: 'teamId', players: 'teamId', schedule: 'teamId',
+      seasonStats: 'teamId', gameStats: 'gameId', teams: 'userId', me: null
+    }[resource];
+
+    var out = [];
+    state.observed.forEach(function (entry) {
+      if (!wanted.test(entry.path)) return;
+      var path = placeholder ? entry.path.replace(/\{id\}/g, '{' + placeholder + '}') : entry.path;
+      // A game-stats route carries both ids; the first is usually the team.
+      if (resource === 'gameStats' && /teams\/\{gameId\}/.test(path)) {
+        path = path.replace('teams/{gameId}', 'teams/{teamId}');
+      }
+      if (out.indexOf(path) < 0) out.push(path);
+    });
+    return out;
+  }
+
+  function watch() {
+    if (state.watching) { log('already watching'); return; }
+    state.watching = true;
+    var record = function (url, status) {
+      if (status && status >= 400) return;
+      var t = templateOf(url);
+      if (!t || !/gc\.com$/.test(new URL(t.origin).hostname.replace(/^.*?\./, '')) ) {
+        if (!t || t.origin.indexOf('gc.com') < 0) return;
+      }
+      if (t.origin.indexOf('gc.com') < 0) return;
+      if (!state.base) state.base = t.origin;
+      var known = state.observed.some(function (e) { return e.origin === t.origin && e.path === t.path; });
+      if (!known) { state.observed.push(t); log('learned', t.origin + t.path); }
+    };
+
+    window.fetch = function (input, init) {
+      var url = typeof input === 'string' ? input : (input && input.url);
+      return nativeFetch.apply(window, arguments).then(function (res) {
+        try { record(url, res.status); } catch (e) { /* ignore */ }
+        return res;
+      });
+    };
+
+    var open = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (method, url) {
+      this.addEventListener('load', function () { try { record(url, this.status); } catch (e) { /* ignore */ } });
+      return open.apply(this, arguments);
+    };
+    state.restoreXhrOpen = open;
+
+    log('watching. Open a team, a season and a box score in the app, then run __gcExtract.stop()');
+  }
+
+  function stop() {
+    window.fetch = nativeFetch;
+    if (state.restoreXhrOpen) XMLHttpRequest.prototype.open = state.restoreXhrOpen;
+    state.watching = false;
+    state.resolved = {};
+    log('stopped. Learned ' + state.observed.length + ' route(s). Now run __gcExtract.run()');
+    return state.observed.map(function (e) { return e.origin + e.path; });
+  }
+
+  /* ---------------------------------------------------------- connect/crawl */
+
+  function connect(options) {
+    var tokens = findTokens();
+    if (options && options.token) tokens = [options.token].concat(tokens);
+    var bases = state.base ? [state.base].concat(API_BASES) : API_BASES;
+    var attempts = [];
+    bases.forEach(function (base) {
+      AUTH_STYLES.forEach(function (style) {
+        if (tokens.length) {
+          tokens.slice(0, 3).forEach(function (tok) {
+            attempts.push({ base: base, auth: style(tok), token: tok });
+          });
+        } else {
+          attempts.push({ base: base, auth: style(''), token: null });
+        }
+      });
+    });
+    // Deduplicate the cookie-only style, which ignores the token.
+    var seen = {};
+    attempts = attempts.filter(function (a) {
+      var key = a.base + '|' + JSON.stringify(a.auth);
+      if (seen[key]) return false;
+      seen[key] = 1;
+      return true;
+    });
+
+    var i = 0;
+    function attempt() {
+      if (i >= attempts.length) return Promise.resolve(false);
+      var a = attempts[i++];
+      var probes = ROUTES.me.concat(['/teams']);
+      var j = 0;
+      function probe() {
+        if (j >= probes.length) return attempt();
+        var path = probes[j++];
+        return request(path, { base: a.base, auth: a.auth }).then(function (res) {
+          if (!res.ok) return probe();
+          state.base = a.base;
+          state.auth = a.auth;
+          state.token = a.token;
+          log('connected to ' + a.base + ' using ' + (Object.keys(a.auth)[0] || 'session cookie'));
+          return true;
+        });
+      }
+      return probe();
+    }
+    return attempt();
+  }
+
+  function crawl(options) {
+    options = options || {};
+    var raw = {};
+    var bundle = {
+      gcExtractVersion: VERSION,
+      capturedAt: new Date().toISOString(),
+      apiBase: null,
+      user: null,
+      teams: [],
+      raw: raw
+    };
+
+    if (options.base) state.base = String(options.base).replace(/\/+$/, '');
+
+    return connect(options).then(function (ok) {
+      if (!ok) {
+        throw new Error(
+          'Could not reach the GameChanger API. Make sure you are signed in at ' +
+          'web.gc.com and running this on that tab. If it still fails, run ' +
+          '__gcExtract.watch(), click through a team and a box score, then ' +
+          '__gcExtract.stop() and __gcExtract.run().'
+        );
+      }
+      bundle.apiBase = state.base;
+      return resolve('me', {}, raw);
+    }).then(function (me) {
+      bundle.user = me || null;
+      var userId = idOf(me) || (me && idOf(me.user));
+      return resolve('teams', { userId: userId }, raw);
+    }).then(function (teamsPayload) {
+      var teams = asList(teamsPayload, ['teams', 'team_list']);
+      log('found ' + teams.length + ' team(s)');
+      return sequence(teams, function (team) {
+        return crawlTeam(team, raw, options).then(function (t) { bundle.teams.push(t); });
+      });
+    }).then(function () {
+      state.bundle = bundle;
+      return bundle;
+    });
+  }
+
+  function crawlTeam(team, raw, options) {
+    var teamId = idOf(team);
+    var record = { id: teamId, team: team, seasons: [], players: [], games: [], seasonStats: null, gameStats: {} };
+    if (!teamId) return Promise.resolve(record);
+
+    log('crawling team ' + (team.name || teamId));
+
+    return resolve('seasons', { teamId: teamId }, raw).then(function (seasons) {
+      record.seasons = asList(seasons, ['seasons']);
+      return resolve('players', { teamId: teamId }, raw);
+    }).then(function (players) {
+      record.players = asList(players, ['players', 'roster', 'members']);
+      return resolve('schedule', { teamId: teamId }, raw);
+    }).then(function (schedule) {
+      record.games = asList(schedule, ['events', 'games', 'schedule']);
+      var seasonId = record.seasons.length ? idOf(record.seasons[0]) : null;
+      return resolve('seasonStats', { teamId: teamId, seasonId: seasonId }, raw);
+    }).then(function (stats) {
+      record.seasonStats = stats || null;
+      if (options.skipGames) return null;
+
+      var games = record.games.filter(function (g) {
+        var type = String(g.event_type || g.type || g.kind || 'game').toLowerCase();
+        return type.indexOf('practice') < 0;
+      });
+      log('  ' + games.length + ' game(s) to pull box scores for');
+      return sequence(games, function (game) {
+        var gameId = idOf(game);
+        if (!gameId) return Promise.resolve();
+        return resolve('gameStats', { teamId: teamId, gameId: gameId }, raw).then(function (gs) {
+          if (gs) record.gameStats[gameId] = gs;
+        });
+      }, 90);
+    }).then(function () {
+      return record;
+    });
+  }
+
+  // Serial with a small delay: this is somebody's personal account hitting an
+  // undocumented API, so it stays deliberately gentle rather than fast.
+  function sequence(items, fn, delayMs) {
+    delayMs = delayMs == null ? 60 : delayMs;
+    var i = 0;
+    function next() {
+      if (i >= items.length) return Promise.resolve();
+      var item = items[i++];
+      return Promise.resolve(fn(item)).then(function () {
+        return new Promise(function (r) { setTimeout(r, delayMs); });
+      }).then(next);
+    }
+    return next();
+  }
+
+  /* -------------------------------------------------------------- download */
+
+  function save(bundle) {
+    bundle = bundle || state.bundle;
+    if (!bundle) { log('nothing captured yet — run __gcExtract.run() first'); return; }
+    var blob = new Blob([JSON.stringify(bundle)], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'gamechanger-capture-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+    log('saved ' + a.download);
+  }
+
+  function run(options) {
+    log('starting capture…');
+    return crawl(options).then(function (bundle) {
+      var lines = bundle.teams.length + ' team(s), ' +
+        bundle.teams.reduce(function (n, t) { return n + t.games.length; }, 0) + ' game(s)';
+      log('done: ' + lines);
+      if (!options || options.download !== false) save(bundle);
+      return bundle;
+    }).catch(function (err) {
+      console.error('[gc-extract] ' + (err && err.message || err));
+      throw err;
+    });
+  }
+
+  window.__gcExtract = {
+    run: run,
+    watch: watch,
+    stop: stop,
+    save: save,
+    state: state,
+    routes: ROUTES
+  };
+
+  log('ready. Run __gcExtract.run() to capture your stats.');
+})();
+</script>
+<script>/*
+ * Turns a captured GameChanger bundle into flat, exportable stat rows.
+ *
+ * The API is undocumented and its payload shapes differ between sports and
+ * between the season-totals and box-score endpoints, so nothing here matches on
+ * an exact schema. Instead it walks the payload looking for two things: an
+ * object that identifies a player, and numbers attached to it. That holds up
+ * whether stats arrive as `{players: {<id>: {stats: {...}}}}`, as an array of
+ * `{player_id, offense: {...}}`, or flattened onto the player record itself.
+ */
+var GCNormalize = (function () {
+  'use strict';
+
+  /* ------------------------------------------------------------ stat model */
+
+  // Group names the API has used, mapped to the categories shown in the UI.
+  var CATEGORY_ALIASES = {
+    offense: 'Batting', offensive: 'Batting', batting: 'Batting', hitting: 'Batting',
+    baserunning: 'Batting', base_running: 'Batting',
+    pitching: 'Pitching', pitcher: 'Pitching',
+    defense: 'Fielding', defensive: 'Fielding', fielding: 'Fielding', field: 'Fielding',
+    catching: 'Catching', catcher: 'Catching',
+    general: 'General', overall: 'General', totals: 'General', summary: 'General'
+  };
+
+  // Preferred column order per category. Anything unrecognised is appended
+  // alphabetically after these, so new GameChanger stats still come through.
+  var COLUMN_ORDER = {
+    Batting: ['GP', 'GS', 'PA', 'AB', 'R', 'H', '1B', '2B', '3B', 'HR', 'RBI', 'BB', 'SO', 'K',
+      'HBP', 'SF', 'SH', 'SAC', 'AVG', 'OBP', 'SLG', 'OPS', 'SB', 'SBA', 'CS', 'SB%',
+      'TB', 'XBH', 'GIDP', 'ROE', 'FC', 'KL', 'QAB', 'QAB%', 'PA/BB', 'BB/K', 'C%',
+      'HARD%', 'LD%', 'FB%', 'GB%', 'BABIP'],
+    Pitching: ['APP', 'GP', 'GS', 'W', 'L', 'SV', 'SVO', 'IP', 'BF', 'H', 'R', 'ER', 'ERA',
+      'BB', 'SO', 'K', 'K/BB', 'WHIP', 'HBP', 'HR', 'WP', 'BK', 'PIK', 'CG', 'SHO',
+      '#P', 'S', 'S%', 'FPS', 'FPS%', 'LOB', 'BAA', 'BF/IP'],
+    Fielding: ['GP', 'TC', 'PO', 'A', 'E', 'FPCT', 'DP', 'TP', 'SBA', 'CS', 'CS%'],
+    Catching: ['INN', 'PB', 'SB', 'SBA', 'CS', 'CS%', 'PIK', 'CI'],
+    General: ['GP', 'GS', 'INN']
+  };
+
+  var LABELS = {
+    GP: 'Games Played', GS: 'Games Started', PA: 'Plate Appearances', AB: 'At Bats',
+    R: 'Runs', H: 'Hits', RBI: 'Runs Batted In', BB: 'Walks', SO: 'Strikeouts',
+    AVG: 'Batting Average', OBP: 'On Base %', SLG: 'Slugging %', OPS: 'On Base Plus Slugging',
+    IP: 'Innings Pitched', ERA: 'Earned Run Average', WHIP: 'Walks + Hits per IP',
+    FPCT: 'Fielding %', E: 'Errors', PO: 'Putouts', A: 'Assists', TC: 'Total Chances'
+  };
+
+  // ERA is scaled to a regulation game. Nine is right for baseball and for
+  // GameChanger's own softball reporting; change it if your league differs.
+  var ERA_INNINGS = 9;
+
+  // Stats that are ratios/averages rather than counts. They must never be
+  // summed when combining games; they are recomputed or averaged instead.
+  var RATE_STATS = ['AVG', 'OBP', 'SLG', 'OPS', 'ERA', 'WHIP', 'FPCT', 'BAA', 'BABIP',
+    'K/BB', 'BB/K', 'SB%', 'CS%', 'QAB%', 'S%', 'FPS%', 'C%', 'HARD%', 'LD%', 'FB%', 'GB%'];
+
+  /* --------------------------------------------------------------- helpers */
+
+  function idOf(obj) {
+    if (!obj || typeof obj !== 'object') return null;
+    var keys = ['id', '_id', 'uuid', 'player_id', 'playerId', 'person_id', 'personId',
+      'team_id', 'teamId', 'game_id', 'gameId', 'event_id', 'eventId',
+      'season_id', 'seasonId'];
+    for (var i = 0; i < keys.length; i++) if (obj[keys[i]] != null) return String(obj[keys[i]]);
+    return null;
+  }
+
+  function pick(obj, keys, fallback) {
+    if (!obj) return fallback;
+    for (var i = 0; i < keys.length; i++) {
+      var v = obj[keys[i]];
+      if (v != null && v !== '') return v;
+    }
+    return fallback;
+  }
+
+  function personName(obj) {
+    if (!obj || typeof obj !== 'object') return null;
+    var first = pick(obj, ['first_name', 'firstName', 'given_name'], '');
+    var last = pick(obj, ['last_name', 'lastName', 'family_name'], '');
+    if (first || last) return String(first + ' ' + last).trim();
+    var full = pick(obj, ['full_name', 'fullName', 'name', 'display_name', 'displayName'], null);
+    return full ? String(full) : null;
+  }
+
+  function toNumber(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    if (typeof v !== 'string') return null;
+    var s = v.trim();
+    if (!s) return null;
+    // Batting averages arrive as ".333" and innings pitched as "12.1".
+    if (!/^-?(\d+)?(\.\d+)?$/.test(s)) return null;
+    var n = parseFloat(s);
+    return isFinite(n) ? n : null;
+  }
+
+  function normalizeStatKey(key) {
+    var map = {
+      games_played: 'GP', games_started: 'GS', plate_appearances: 'PA', at_bats: 'AB',
+      runs: 'R', hits: 'H', runs_batted_in: 'RBI', rbi: 'RBI', walks: 'BB',
+      strikeouts: 'SO', strike_outs: 'SO', doubles: '2B', triples: '3B',
+      singles: '1B', home_runs: 'HR', hit_by_pitch: 'HBP', sacrifice_flies: 'SF',
+      sacrifice_bunts: 'SAC', stolen_bases: 'SB', caught_stealing: 'CS',
+      total_bases: 'TB', batting_average: 'AVG', on_base_percentage: 'OBP',
+      slugging_percentage: 'SLG', on_base_plus_slugging: 'OPS',
+      innings_pitched: 'IP', earned_runs: 'ER', earned_run_average: 'ERA',
+      batters_faced: 'BF', wild_pitches: 'WP', balks: 'BK', saves: 'SV',
+      wins: 'W', losses: 'L', putouts: 'PO', assists: 'A', errors: 'E',
+      total_chances: 'TC', fielding_percentage: 'FPCT', double_plays: 'DP',
+      passed_balls: 'PB', pitch_count: '#P', strikes: 'S'
+    };
+    var lower = String(key).toLowerCase();
+    if (map[lower]) return map[lower];
+    // Already an abbreviation such as "OBP" or "2B".
+    if (/^[A-Z0-9%#/+._-]{1,8}$/.test(key)) return key;
+    return key.replace(/_/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+  }
+
+  function categoryFor(key) {
+    var lower = String(key).toLowerCase();
+    if (CATEGORY_ALIASES[lower]) return CATEGORY_ALIASES[lower];
+    for (var alias in CATEGORY_ALIASES) {
+      if (lower.indexOf(alias) >= 0) return CATEGORY_ALIASES[alias];
+    }
+    return null;
+  }
+
+  /* -------------------------------------------------------- player lookup */
+
+  function buildRoster(teamRecord) {
+    var roster = {};
+    (teamRecord.players || []).forEach(function (p) {
+      var player = p.player || p.person || p;
+      var id = idOf(p) || idOf(player);
+      if (!id) return;
+      roster[id] = {
+        id: id,
+        name: personName(player) || personName(p) || ('Player ' + id.slice(0, 6)),
+        number: pick(player, ['number', 'jersey_number', 'jerseyNumber', 'uniform_number'],
+          pick(p, ['number', 'jersey_number'], '')),
+        position: pick(player, ['position', 'primary_position'], pick(p, ['position'], ''))
+      };
+      // Stat payloads sometimes key on the person rather than the roster entry.
+      var personId = pick(player, ['person_id', 'personId'], null);
+      if (personId) roster[String(personId)] = roster[id];
+    });
+    return roster;
+  }
+
+  /* ---------------------------------------------------- stat-block walking */
+
+  // A "stat block" is any object whose values are predominantly numeric.
+  function readStatBlock(obj) {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+    var stats = {};
+    var numeric = 0;
+    var total = 0;
+    Object.keys(obj).forEach(function (key) {
+      var value = obj[key];
+      if (value == null || typeof value === 'object' || typeof value === 'boolean') return;
+      total++;
+      var n = toNumber(value);
+      if (n == null) return;
+      numeric++;
+      stats[normalizeStatKey(key)] = n;
+    });
+    if (!numeric || numeric < Math.max(1, total * 0.5)) return null;
+    return stats;
+  }
+
+  // Collects `{category: {stat: value}}` from a player-scoped payload, which
+  // may nest groups one or two levels deep or put everything at the top level.
+  function collectCategories(node, inherited, out, depth) {
+    if (!node || typeof node !== 'object' || depth > 4) return out;
+
+    if (Array.isArray(node)) {
+      node.forEach(function (item) { collectCategories(item, inherited, out, depth + 1); });
+      return out;
+    }
+
+    var direct = readStatBlock(node);
+    if (direct && Object.keys(direct).length) {
+      var cat = inherited || 'General';
+      out[cat] = out[cat] || {};
+      Object.keys(direct).forEach(function (k) { out[cat][k] = direct[k]; });
+    }
+
+    Object.keys(node).forEach(function (key) {
+      var value = node[key];
+      if (!value || typeof value !== 'object') return;
+      var cat = categoryFor(key) || (key === 'stats' || key === 'totals' ? inherited : null);
+      collectCategories(value, cat || inherited, out, depth + 1);
+    });
+    return out;
+  }
+
+  // Finds every (playerId, categories) pair anywhere in a stats payload.
+  function findPlayerStats(node, roster, found, depth) {
+    if (!node || typeof node !== 'object' || depth > 6) return found;
+
+    if (Array.isArray(node)) {
+      node.forEach(function (item) { findPlayerStats(item, roster, found, depth + 1); });
+      return found;
+    }
+
+    // Shape A: keyed by player id — {"<playerId>": {...stats...}}
+    var keys = Object.keys(node);
+    var rosterKeys = keys.filter(function (k) { return roster[k]; });
+    if (rosterKeys.length && rosterKeys.length >= keys.length * 0.5) {
+      rosterKeys.forEach(function (pid) {
+        var cats = collectCategories(node[pid], null, {}, 0);
+        if (Object.keys(cats).length) found.push({ playerId: pid, categories: cats });
+      });
+      return found;
+    }
+
+    // Shape B: the object itself names a player — {player_id: "...", offense: {...}}
+    var explicitId = pick(node, ['player_id', 'playerId', 'person_id', 'personId'], null);
+    var selfId = explicitId != null ? String(explicitId) : null;
+    if (!selfId && node.id != null && roster[String(node.id)]) selfId = String(node.id);
+    if (!selfId) {
+      var nested = node.player || node.person;
+      if (nested) selfId = idOf(nested);
+    }
+    if (selfId) {
+      var categories = collectCategories(node, null, {}, 0);
+      // Drop identity fields that survived the numeric filter.
+      Object.keys(categories).forEach(function (cat) {
+        ['Id', 'Player Id', 'Person Id', 'Team Id', 'Game Id', 'Season Id'].forEach(function (k) {
+          delete categories[cat][k];
+        });
+        if (!Object.keys(categories[cat]).length) delete categories[cat];
+      });
+      if (Object.keys(categories).length) {
+        found.push({ playerId: selfId, categories: categories, inlineName: personName(node.player || node.person || node) });
+        return found;
+      }
+    }
+
+    keys.forEach(function (key) { findPlayerStats(node[key], roster, found, depth + 1); });
+    return found;
+  }
+
+  /* --------------------------------------------------------- games/seasons */
+
+  function gameDate(game) {
+    var raw = pick(game, ['start', 'start_time', 'startTime', 'scheduled_at', 'date',
+      'game_date', 'event_date', 'starts_at', 'timestamp'], null);
+    if (raw == null) return null;
+    var d = new Date(typeof raw === 'number' && raw < 1e12 ? raw * 1000 : raw);
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  function gameLabel(game, teamName) {
+    var opponent = pick(game, ['opponent_name', 'opponentName', 'opponent'], null);
+    if (opponent && typeof opponent === 'object') opponent = pick(opponent, ['name', 'team_name'], null);
+    var title = pick(game, ['title', 'name', 'summary', 'label'], null);
+    var date = gameDate(game);
+    var stamp = date ? date.toISOString().slice(0, 10) : '';
+    var vs = opponent ? ('vs ' + opponent) : (title || 'Game');
+    if (teamName && !opponent && title) vs = title;
+    return (stamp ? stamp + ' ' : '') + vs;
+  }
+
+  function seasonOf(game, seasons) {
+    var explicit = pick(game, ['season_id', 'seasonId'], null);
+    if (explicit != null) return String(explicit);
+    var date = gameDate(game);
+    if (!date) return 'unknown';
+    // Without an explicit season id, bucket by the season whose date range
+    // contains the game; otherwise fall back to the calendar year.
+    for (var i = 0; i < seasons.length; i++) {
+      var s = seasons[i];
+      var start = new Date(pick(s, ['start_date', 'startDate', 'start'], 0));
+      var end = new Date(pick(s, ['end_date', 'endDate', 'end'], 0));
+      if (!isNaN(start.getTime()) && !isNaN(end.getTime()) && date >= start && date <= end) {
+        return idOf(s) || String(i);
+      }
+    }
+    return String(date.getFullYear());
+  }
+
+  function seasonName(season) {
+    if (typeof season === 'string') return season;
+    var name = pick(season, ['name', 'title', 'label', 'season_name'], null);
+    var year = pick(season, ['year', 'season_year'], null);
+    if (name && year && String(name).indexOf(String(year)) < 0) return name + ' ' + year;
+    return name || (year ? String(year) : null);
+  }
+
+  /* ------------------------------------------------------------- normalize */
+
+  function normalize(bundle) {
+    if (!bundle || !Array.isArray(bundle.teams)) {
+      throw new Error('This does not look like a gc-extract capture file.');
+    }
+
+    var model = { capturedAt: bundle.capturedAt, user: bundle.user, teams: [] };
+
+    bundle.teams.forEach(function (teamRecord) {
+      var teamInfo = teamRecord.team || {};
+      var teamId = teamRecord.id || idOf(teamInfo);
+      var roster = buildRoster(teamRecord);
+
+      var seasonList = (teamRecord.seasons || []).map(function (s, i) {
+        return { id: idOf(s) || String(i), name: seasonName(s) || ('Season ' + (i + 1)), raw: s };
+      });
+
+      var games = (teamRecord.games || []).map(function (g) {
+        var date = gameDate(g);
+        return {
+          id: idOf(g),
+          seasonId: seasonOf(g, teamRecord.seasons || []),
+          date: date ? date.toISOString() : null,
+          dateLabel: date ? date.toISOString().slice(0, 10) : '',
+          label: gameLabel(g, teamInfo.name),
+          opponent: (function () {
+            var o = pick(g, ['opponent_name', 'opponentName', 'opponent'], '');
+            return (o && typeof o === 'object') ? pick(o, ['name'], '') : o;
+          })(),
+          type: String(pick(g, ['event_type', 'type', 'kind'], 'game')),
+          result: pick(g, ['result', 'outcome', 'status'], ''),
+          raw: g
+        };
+      }).filter(function (g) { return g.id; });
+
+      games.sort(function (a, b) { return String(a.date || '').localeCompare(String(b.date || '')); });
+
+      // Any season referenced by a game but missing from the season endpoint.
+      var known = {};
+      seasonList.forEach(function (s) { known[s.id] = true; });
+      games.forEach(function (g) {
+        if (!known[g.seasonId]) {
+          known[g.seasonId] = true;
+          seasonList.push({ id: g.seasonId, name: g.seasonId === 'unknown' ? 'Undated' : g.seasonId, raw: null });
+        }
+      });
+
+      var team = {
+        id: teamId,
+        name: pick(teamInfo, ['name', 'team_name', 'title'], 'Team ' + String(teamId).slice(0, 6)),
+        sport: String(pick(teamInfo, ['sport', 'sport_name', 'activity'], '')).toLowerCase(),
+        seasons: seasonList,
+        games: games,
+        roster: roster,
+        rows: []
+      };
+
+      // Season totals as reported by GameChanger (authoritative for rates).
+      findPlayerStats(teamRecord.seasonStats, roster, [], 0).forEach(function (hit) {
+        pushRows(team, hit, { gameId: null, seasonId: seasonList.length ? seasonList[0].id : 'all', scope: 'season' });
+      });
+
+      // Per-game box scores.
+      var gameById = {};
+      games.forEach(function (g) { gameById[g.id] = g; });
+      Object.keys(teamRecord.gameStats || {}).forEach(function (gameId) {
+        var game = gameById[gameId];
+        findPlayerStats(teamRecord.gameStats[gameId], roster, [], 0).forEach(function (hit) {
+          pushRows(team, hit, {
+            gameId: gameId,
+            seasonId: game ? game.seasonId : 'unknown',
+            scope: 'game'
+          });
+        });
+      });
+
+      model.teams.push(team);
+    });
+
+    return model;
+  }
+
+  function pushRows(team, hit, context) {
+    var player = team.roster[hit.playerId];
+    Object.keys(hit.categories).forEach(function (category) {
+      var stats = hit.categories[category];
+      if (!Object.keys(stats).length) return;
+      team.rows.push({
+        teamId: team.id,
+        teamName: team.name,
+        seasonId: context.seasonId,
+        gameId: context.gameId,
+        scope: context.scope,
+        playerId: hit.playerId,
+        playerName: (player && player.name) || hit.inlineName || ('Player ' + hit.playerId.slice(0, 6)),
+        number: (player && player.number) || '',
+        position: (player && player.position) || '',
+        category: category,
+        stats: stats
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------ aggregation */
+
+  function isRate(stat) { return RATE_STATS.indexOf(stat) >= 0 || /%$/.test(stat); }
+
+  // Sums counting stats across the selected games and recomputes the rate
+  // stats from those sums, so a filtered subset of games still reads correctly.
+  function aggregate(rows) {
+    var byKey = {};
+    rows.forEach(function (row) {
+      var key = row.playerId + '|' + row.category;
+      var bucket = byKey[key];
+      if (!bucket) {
+        bucket = byKey[key] = {
+          playerId: row.playerId, playerName: row.playerName, number: row.number,
+          position: row.position, category: row.category, teamName: row.teamName,
+          games: {}, stats: {}, rateSamples: {}
+        };
+      }
+      if (row.gameId) bucket.games[row.gameId] = true;
+      Object.keys(row.stats).forEach(function (stat) {
+        var value = row.stats[stat];
+        if (isRate(stat)) {
+          bucket.rateSamples[stat] = bucket.rateSamples[stat] || [];
+          bucket.rateSamples[stat].push(value);
+        } else if (stat === 'IP') {
+          bucket.stats.IP = addInnings(bucket.stats.IP || 0, value);
+        } else {
+          bucket.stats[stat] = (bucket.stats[stat] || 0) + value;
+        }
+      });
+    });
+
+    return Object.keys(byKey).map(function (key) {
+      var b = byKey[key];
+      var gameCount = Object.keys(b.games).length;
+      if (gameCount && b.stats.GP == null) b.stats.GP = gameCount;
+      recomputeRates(b);
+      return b;
+    });
+  }
+
+  // Innings pitched use .1 and .2 to mean one and two outs.
+  function addInnings(a, b) {
+    var outs = function (ip) {
+      var whole = Math.floor(ip);
+      var frac = Math.round((ip - whole) * 10);
+      return whole * 3 + Math.min(frac, 2);
+    };
+    var total = outs(a) + outs(b);
+    return Math.floor(total / 3) + (total % 3) / 10;
+  }
+
+  function ipToInnings(ip) {
+    if (ip == null) return 0;
+    var whole = Math.floor(ip);
+    var frac = Math.round((ip - whole) * 10);
+    return whole + Math.min(frac, 2) / 3;
+  }
+
+  function recomputeRates(bucket) {
+    var s = bucket.stats;
+    var set = function (key, value) {
+      if (value == null || !isFinite(value)) return;
+      s[key] = Math.round(value * 1000) / 1000;
+    };
+
+    if (bucket.category === 'Batting') {
+      var ab = s.AB, h = s.H;
+      if (ab) set('AVG', h / ab);
+      var singles = s['1B'] != null ? s['1B'] : (h != null ? h - (s['2B'] || 0) - (s['3B'] || 0) - (s.HR || 0) : null);
+      if (ab && singles != null) {
+        set('TB', singles + 2 * (s['2B'] || 0) + 3 * (s['3B'] || 0) + 4 * (s.HR || 0));
+        set('SLG', s.TB / ab);
+      }
+      var onBase = (h || 0) + (s.BB || 0) + (s.HBP || 0);
+      var chances = (ab || 0) + (s.BB || 0) + (s.HBP || 0) + (s.SF || 0);
+      if (chances) set('OBP', onBase / chances);
+      if (s.OBP != null && s.SLG != null) set('OPS', s.OBP + s.SLG);
+      if ((s.SB || 0) + (s.CS || 0)) set('SB%', s.SB / (s.SB + s.CS));
+    } else if (bucket.category === 'Pitching') {
+      var innings = ipToInnings(s.IP);
+      if (innings) {
+        set('ERA', (s.ER || 0) * ERA_INNINGS / innings);
+        set('WHIP', ((s.BB || 0) + (s.H || 0)) / innings);
+      }
+      if (s.BB) set('K/BB', (s.SO || 0) / s.BB);
+    } else if (bucket.category === 'Fielding') {
+      var chancesF = s.TC != null ? s.TC : (s.PO || 0) + (s.A || 0) + (s.E || 0);
+      if (chancesF) {
+        set('TC', chancesF);
+        set('FPCT', ((s.PO || 0) + (s.A || 0)) / chancesF);
+      }
+      if ((s.SBA || 0) + (s.CS || 0)) set('CS%', s.CS / ((s.SBA || 0) + (s.CS || 0)));
+    }
+
+    // Averaged fall-back for rates we cannot rebuild from components.
+    Object.keys(bucket.rateSamples).forEach(function (stat) {
+      if (s[stat] != null) return;
+      var samples = bucket.rateSamples[stat].filter(function (v) { return v != null; });
+      if (!samples.length) return;
+      var mean = samples.reduce(function (a, b) { return a + b; }, 0) / samples.length;
+      s[stat] = Math.round(mean * 1000) / 1000;
+    });
+  }
+
+  /* -------------------------------------------------------------- columns */
+
+  function columnsFor(category, buckets) {
+    var seen = {};
+    buckets.forEach(function (b) {
+      Object.keys(b.stats).forEach(function (stat) { seen[stat] = true; });
+    });
+    var preferred = COLUMN_ORDER[category] || [];
+    var ordered = preferred.filter(function (stat) { return seen[stat]; });
+    var extras = Object.keys(seen).filter(function (stat) { return preferred.indexOf(stat) < 0; }).sort();
+    return ordered.concat(extras);
+  }
+
+  return {
+    normalize: normalize,
+    aggregate: aggregate,
+    columnsFor: columnsFor,
+    isRate: isRate,
+    LABELS: LABELS
+  };
+})();
+
+if (typeof module !== 'undefined' && module.exports) module.exports = GCNormalize;
+</script>
+<script>/*
+ * Export writers: XLSX, CSV and plaintext.
+ *
+ * The XLSX writer builds the OOXML package and ZIP container by hand so the
+ * page stays a single self-contained file with no CDN dependency (which also
+ * means it works offline and inside a strict CSP).
+ */
+var GCExport = (function () {
+  'use strict';
+
+  /* ------------------------------------------------------------------ crc32 */
+
+  var CRC_TABLE = (function () {
+    var table = new Int32Array(256);
+    for (var n = 0; n < 256; n++) {
+      var c = n;
+      for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      table[n] = c;
+    }
+    return table;
+  })();
+
+  function crc32(bytes) {
+    var c = -1;
+    for (var i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ -1) >>> 0;
+  }
+
+  var encoder = new TextEncoder();
+
+  /* -------------------------------------------------------------------- zip */
+
+  // Store-only ZIP (no DEFLATE). Stat sheets are small and Excel reads stored
+  // entries fine, which buys a compressor's worth of code for nothing.
+  function zip(files) {
+    var chunks = [];
+    var central = [];
+    var offset = 0;
+
+    function u16(v) { return [v & 0xFF, (v >>> 8) & 0xFF]; }
+    function u32(v) { return [v & 0xFF, (v >>> 8) & 0xFF, (v >>> 16) & 0xFF, (v >>> 24) & 0xFF]; }
+
+    var now = new Date();
+    var dosTime = ((now.getHours() & 0x1F) << 11) | ((now.getMinutes() & 0x3F) << 5) | ((now.getSeconds() / 2) & 0x1F);
+    var dosDate = (((now.getFullYear() - 1980) & 0x7F) << 9) | (((now.getMonth() + 1) & 0x0F) << 5) | (now.getDate() & 0x1F);
+
+    files.forEach(function (file) {
+      var nameBytes = encoder.encode(file.name);
+      var dataBytes = typeof file.data === 'string' ? encoder.encode(file.data) : file.data;
+      var sum = crc32(dataBytes);
+
+      var localHeader = [].concat(
+        u32(0x04034B50), u16(20), u16(0x0800), u16(0),
+        u16(dosTime), u16(dosDate),
+        u32(sum), u32(dataBytes.length), u32(dataBytes.length),
+        u16(nameBytes.length), u16(0)
+      );
+      chunks.push(new Uint8Array(localHeader), nameBytes, dataBytes);
+
+      central.push([].concat(
+        u32(0x02014B50), u16(20), u16(20), u16(0x0800), u16(0),
+        u16(dosTime), u16(dosDate),
+        u32(sum), u32(dataBytes.length), u32(dataBytes.length),
+        u16(nameBytes.length), u16(0), u16(0), u16(0), u16(0),
+        u32(0), u32(offset)
+      ));
+      central.push(nameBytes);
+
+      offset += localHeader.length + nameBytes.length + dataBytes.length;
+    });
+
+    var centralBytes = [];
+    central.forEach(function (part) {
+      if (part instanceof Uint8Array) {
+        for (var i = 0; i < part.length; i++) centralBytes.push(part[i]);
+      } else {
+        centralBytes = centralBytes.concat(part);
+      }
+    });
+
+    var end = [].concat(
+      u32(0x06054B50), u16(0), u16(0),
+      u16(files.length), u16(files.length),
+      u32(centralBytes.length), u32(offset), u16(0)
+    );
+
+    chunks.push(new Uint8Array(centralBytes), new Uint8Array(end));
+    return new Blob(chunks, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  }
+
+  /* ------------------------------------------------------------------ ooxml */
+
+  function esc(value) {
+    return String(value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      // Excel rejects most control characters outright.
+      .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+  }
+
+  function colName(index) {
+    var name = '';
+    index += 1;
+    while (index > 0) {
+      var rem = (index - 1) % 26;
+      name = String.fromCharCode(65 + rem) + name;
+      index = Math.floor((index - 1) / 26);
+    }
+    return name;
+  }
+
+  function sheetXml(sheet) {
+    var rows = [];
+    var widths = [];
+
+    sheet.rows.forEach(function (row, r) {
+      var cells = row.map(function (value, c) {
+        var ref = colName(c) + (r + 1);
+        widths[c] = Math.max(widths[c] || 8, Math.min(String(value == null ? '' : value).length + 2, 46));
+        var style = r === 0 ? ' s="1"' : '';
+        if (typeof value === 'number' && isFinite(value)) {
+          return '<c r="' + ref + '"' + style + '><v>' + value + '</v></c>';
+        }
+        if (value == null || value === '') return '<c r="' + ref + '"' + style + '/>';
+        return '<c r="' + ref + '"' + style + ' t="inlineStr"><is><t xml:space="preserve">' +
+          esc(value) + '</t></is></c>';
+      }).join('');
+      rows.push('<row r="' + (r + 1) + '">' + cells + '</row>');
+    });
+
+    var cols = widths.map(function (w, i) {
+      return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>';
+    }).join('');
+
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      (sheet.rows.length ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' : '') +
+      (cols ? '<cols>' + cols + '</cols>' : '') +
+      '<sheetData>' + rows.join('') + '</sheetData>' +
+      (sheet.rows.length > 1 ? '<autoFilter ref="A1:' + colName(Math.max(0, (sheet.rows[0] || []).length - 1)) + sheet.rows.length + '"/>' : '') +
+      '</worksheet>';
+  }
+
+  function safeSheetName(name, used) {
+    var clean = String(name).replace(/[\\/?*\[\]:]/g, '-').slice(0, 31) || 'Sheet';
+    var candidate = clean;
+    var n = 2;
+    while (used[candidate.toLowerCase()]) {
+      var suffix = ' (' + n++ + ')';
+      candidate = clean.slice(0, 31 - suffix.length) + suffix;
+    }
+    used[candidate.toLowerCase()] = true;
+    return candidate;
+  }
+
+  function xlsx(sheets) {
+    var used = {};
+    var named = sheets.map(function (sheet) {
+      return { name: safeSheetName(sheet.name, used), rows: sheet.rows };
+    });
+
+    var files = [
+      {
+        name: '[Content_Types].xml',
+        data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+          '<Default Extension="xml" ContentType="application/xml"/>' +
+          '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+          '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+          named.map(function (s, i) {
+            return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ' +
+              'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+          }).join('') +
+          '</Types>'
+      },
+      {
+        name: '_rels/.rels',
+        data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+          '</Relationships>'
+      },
+      {
+        name: 'xl/workbook.xml',
+        data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
+          'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
+          named.map(function (s, i) {
+            return '<sheet name="' + esc(s.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>';
+          }).join('') +
+          '</sheets></workbook>'
+      },
+      {
+        name: 'xl/_rels/workbook.xml.rels',
+        data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          named.map(function (s, i) {
+            return '<Relationship Id="rId' + (i + 1) + '" ' +
+              'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" ' +
+              'Target="worksheets/sheet' + (i + 1) + '.xml"/>';
+          }).join('') +
+          '<Relationship Id="rId' + (named.length + 1) + '" ' +
+          'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+          '</Relationships>'
+      },
+      {
+        name: 'xl/styles.xml',
+        data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+          '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>' +
+          '<font><b/><sz val="11"/><name val="Calibri"/></font></fonts>' +
+          '<fills count="2"><fill><patternFill patternType="none"/></fill>' +
+          '<fill><patternFill patternType="gray125"/></fill></fills>' +
+          '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+          '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+          '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+          '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>' +
+          '</styleSheet>'
+      }
+    ];
+
+    named.forEach(function (sheet, i) {
+      files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: sheetXml(sheet) });
+    });
+
+    return zip(files);
+  }
+
+  /* -------------------------------------------------------------------- csv */
+
+  function csv(rows, delimiter) {
+    delimiter = delimiter || ',';
+    var needsQuote = new RegExp('["\\n\\r' + delimiter.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ']');
+    return rows.map(function (row) {
+      return row.map(function (value) {
+        if (value == null) return '';
+        var s = String(value);
+        // Stop spreadsheets from evaluating a value that starts like a formula.
+        if (/^[=+\-@\t\r]/.test(s) && isNaN(Number(s))) s = "'" + s;
+        return needsQuote.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+      }).join(delimiter);
+    }).join('\r\n');
+  }
+
+  /* -------------------------------------------------------------- plaintext */
+
+  // Fixed-width columns so the output stays readable pasted into an email or
+  // a message, which is the usual reason for wanting plaintext at all.
+  function text(sections) {
+    var out = [];
+    sections.forEach(function (section, index) {
+      if (index) out.push('');
+      if (section.title) {
+        out.push(section.title);
+        out.push(''.padEnd(section.title.length, '='));
+      }
+      (section.notes || []).forEach(function (note) { out.push(note); });
+      if (section.notes && section.notes.length) out.push('');
+
+      var rows = section.rows || [];
+      if (!rows.length) { out.push('(no data)'); return; }
+
+      var widths = [];
+      rows.forEach(function (row) {
+        row.forEach(function (value, i) {
+          widths[i] = Math.max(widths[i] || 0, String(value == null ? '' : value).length);
+        });
+      });
+
+      var numericColumn = widths.map(function (_, i) {
+        return rows.slice(1).every(function (row) {
+          var v = row[i];
+          return v == null || v === '' || typeof v === 'number';
+        });
+      });
+
+      var format = function (row) {
+        return row.map(function (value, i) {
+          var s = String(value == null ? '' : value);
+          return numericColumn[i] ? s.padStart(widths[i]) : s.padEnd(widths[i]);
+        }).join('  ').replace(/\s+$/, '');
+      };
+
+      out.push(format(rows[0]));
+      out.push(widths.map(function (w) { return ''.padEnd(w, '-'); }).join('  '));
+      rows.slice(1).forEach(function (row) { out.push(format(row)); });
+    });
+    return out.join('\n') + '\n';
+  }
+
+  /* --------------------------------------------------------------- download */
+
+  function download(blobOrString, filename, mime) {
+    // Excel needs a BOM to read UTF-8 CSV correctly; plaintext is better without.
+    var isCsv = /csv|tab-separated/.test(mime || '');
+    var blob = blobOrString instanceof Blob
+      ? blobOrString
+      : new Blob([(isCsv ? '﻿' : '') + blobOrString], { type: mime || 'text/plain;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+  }
+
+  return { xlsx: xlsx, csv: csv, text: text, download: download, zip: zip };
+})();
+
+if (typeof module !== 'undefined' && module.exports) module.exports = GCExport;
+</script>
+<script>/* gc-extract UI: filtering, preview and export. */
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  var state = {
+    model: null,
+    teamId: null,
+    seasonId: 'all',
+    category: null,
+    selectedGames: {},   // gameId -> true
+    perGame: false,      // one row per player per game instead of totals
+    useSeasonTotals: true,
+    sort: { column: null, dir: 1 },
+    gameFilterText: ''
+  };
+
+  /* ------------------------------------------------------------- selectors */
+
+  function team() {
+    if (!state.model) return null;
+    return state.model.teams.filter(function (t) { return t.id === state.teamId; })[0] || null;
+  }
+
+  function seasonGames() {
+    var t = team();
+    if (!t) return [];
+    return t.games.filter(function (g) {
+      return state.seasonId === 'all' || g.seasonId === state.seasonId;
+    });
+  }
+
+  function selectedGameIds() {
+    return seasonGames().filter(function (g) { return state.selectedGames[g.id]; })
+      .map(function (g) { return g.id; });
+  }
+
+  function allGamesSelected() {
+    var games = seasonGames();
+    return games.length > 0 && games.every(function (g) { return state.selectedGames[g.id]; });
+  }
+
+  function categories() {
+    var t = team();
+    if (!t) return [];
+    var seen = {};
+    t.rows.forEach(function (r) { seen[r.category] = true; });
+    var order = ['Batting', 'Pitching', 'Fielding', 'Catching', 'General'];
+    var known = order.filter(function (c) { return seen[c]; });
+    var extra = Object.keys(seen).filter(function (c) { return order.indexOf(c) < 0; }).sort();
+    return known.concat(extra);
+  }
+
+  // Reported season totals do not necessarily cover every category — an account
+  // may return batting totals but leave pitching to the box scores — so this is
+  // asked per category rather than once for the whole team.
+  function hasSeasonTotals(category) {
+    var t = team();
+    if (!t) return false;
+    return t.rows.some(function (r) {
+      return r.scope === 'season' &&
+        (!category || r.category === category) &&
+        (state.seasonId === 'all' || r.seasonId === state.seasonId || t.seasons.length <= 1);
+    });
+  }
+
+  // Season totals straight from GameChanger are preferable, but they only
+  // describe the whole season — as soon as games are filtered out, the numbers
+  // have to be rebuilt from the individual box scores.
+  function usingSeasonTotals(category) {
+    return state.useSeasonTotals && !state.perGame &&
+      hasSeasonTotals(category) && allGamesSelected();
+  }
+
+  /* ----------------------------------------------------------------- table */
+
+  function buildTable(category) {
+    var t = team();
+    if (!t) return { headers: [], rows: [], stats: [] };
+
+    var wanted = {};
+    selectedGameIds().forEach(function (id) { wanted[id] = true; });
+
+    var rows = t.rows.filter(function (r) { return r.category === category; });
+
+    if (usingSeasonTotals(category)) {
+      rows = rows.filter(function (r) {
+        return r.scope === 'season' &&
+          (state.seasonId === 'all' || r.seasonId === state.seasonId || t.seasons.length <= 1);
+      });
+    } else {
+      rows = rows.filter(function (r) { return r.scope === 'game' && wanted[r.gameId]; });
+    }
+
+    if (state.perGame) return perGameTable(t, rows);
+
+    var buckets = GCNormalize.aggregate(rows);
+    var stats = GCNormalize.columnsFor(category, buckets);
+    var headers = ['#', 'Player'].concat(stats);
+
+    var body = buckets.map(function (b) {
+      return [b.number || '', b.playerName].concat(stats.map(function (s) {
+        return b.stats[s] == null ? '' : format(s, b.stats[s]);
+      }));
+    });
+
+    return { headers: headers, rows: sortRows(headers, body), stats: stats };
+  }
+
+  function perGameTable(t, rows) {
+    var gameById = {};
+    t.games.forEach(function (g) { gameById[g.id] = g; });
+
+    var stats = GCNormalize.columnsFor(rows.length ? rows[0].category : 'General',
+      rows.map(function (r) { return { stats: r.stats }; }));
+    var headers = ['Date', 'Game', '#', 'Player'].concat(stats);
+
+    var body = rows.map(function (r) {
+      var g = gameById[r.gameId] || {};
+      return [g.dateLabel || '', g.label || r.gameId, r.number || '', r.playerName]
+        .concat(stats.map(function (s) {
+          return r.stats[s] == null ? '' : format(s, r.stats[s]);
+        }));
+    });
+
+    return { headers: headers, rows: sortRows(headers, body), stats: stats };
+  }
+
+  // Averages read as ".333", counting stats as integers, everything else as-is.
+  function format(stat, value) {
+    if (typeof value !== 'number') return value;
+    if (stat === 'IP') return value;
+    if (GCNormalize.isRate(stat)) {
+      if (stat === 'ERA' || stat === 'WHIP' || stat === 'K/BB' || stat === 'BB/K') {
+        return Math.round(value * 100) / 100;
+      }
+      return Math.round(value * 1000) / 1000;
+    }
+    return Math.round(value * 1000) / 1000;
+  }
+
+  // Preview-only cosmetics. Exports keep the raw numbers so spreadsheets can
+  // still sum and sort them.
+  function displayValue(stat, value) {
+    if (typeof value !== 'number' || !GCNormalize.isRate(stat)) return value;
+    if (stat === 'ERA' || stat === 'WHIP' || stat === 'K/BB' || stat === 'BB/K') {
+      return value.toFixed(2);
+    }
+    var text = Math.abs(value).toFixed(3);
+    if (Math.abs(value) < 1) text = text.slice(1); // ".444", as a scoreboard shows it
+    return (value < 0 ? '-' : '') + text;
+  }
+
+  function sortRows(headers, body) {
+    var index = headers.indexOf(state.sort.column);
+    if (index < 0) {
+      var playerCol = headers.indexOf('Player');
+      return body.slice().sort(function (a, b) {
+        return String(a[playerCol]).localeCompare(String(b[playerCol]));
+      });
+    }
+    var dir = state.sort.dir;
+    return body.slice().sort(function (a, b) {
+      var x = a[index], y = b[index];
+      var nx = typeof x === 'number', ny = typeof y === 'number';
+      if (nx && ny) return (x - y) * dir;
+      if (nx) return -1 * dir;
+      if (ny) return 1 * dir;
+      return String(x).localeCompare(String(y)) * dir;
+    });
+  }
+
+  /* --------------------------------------------------------------- rendering */
+
+  function render() {
+    var t = team();
+    $('workspace').classList.toggle('hidden', !t);
+    if (!t) return;
+
+    renderSeasons(t);
+    renderGames();
+    renderCategories();
+    renderOptions();
+    renderPreview();
+  }
+
+  function renderSeasons(t) {
+    var select = $('season');
+    var previous = state.seasonId;
+    select.innerHTML = '';
+    var counts = {};
+    t.games.forEach(function (g) { counts[g.seasonId] = (counts[g.seasonId] || 0) + 1; });
+
+    var options = [{ id: 'all', name: 'All seasons' }].concat(t.seasons.map(function (s) {
+      return { id: s.id, name: s.name + (counts[s.id] ? ' (' + counts[s.id] + ' games)' : '') };
+    }));
+    options.forEach(function (o) {
+      var el = document.createElement('option');
+      el.value = o.id;
+      el.textContent = o.name;
+      select.appendChild(el);
+    });
+    select.value = options.some(function (o) { return o.id === previous; }) ? previous : 'all';
+    state.seasonId = select.value;
+  }
+
+  function renderGames() {
+    var container = $('games');
+    var games = seasonGames();
+    var filter = state.gameFilterText.toLowerCase();
+    var visible = games.filter(function (g) {
+      return !filter || (g.label + ' ' + g.dateLabel + ' ' + g.opponent).toLowerCase().indexOf(filter) >= 0;
+    });
+
+    container.innerHTML = '';
+    if (!visible.length) {
+      container.innerHTML = '<div class="empty">' +
+        (games.length ? 'No games match that search.' : 'No games found for this season.') + '</div>';
+    }
+
+    visible.forEach(function (g) {
+      var label = document.createElement('label');
+      var box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = !!state.selectedGames[g.id];
+      box.addEventListener('change', function () {
+        state.selectedGames[g.id] = box.checked;
+        renderOptions();
+        renderPreview();
+        updateGameCount();
+      });
+      var date = document.createElement('span');
+      date.className = 'date';
+      date.textContent = g.dateLabel || '—';
+      var name = document.createElement('span');
+      name.textContent = g.opponent ? ('vs ' + g.opponent) : g.label;
+      label.appendChild(box);
+      label.appendChild(date);
+      label.appendChild(name);
+      container.appendChild(label);
+    });
+
+    updateGameCount();
+  }
+
+  function updateGameCount() {
+    var total = seasonGames().length;
+    var picked = selectedGameIds().length;
+    $('gameCount').textContent = picked + ' of ' + total + ' game' + (total === 1 ? '' : 's') + ' selected';
+  }
+
+  function renderCategories() {
+    var tabs = $('categories');
+    var available = categories();
+    if (available.indexOf(state.category) < 0) state.category = available[0] || null;
+    tabs.innerHTML = '';
+    available.forEach(function (category) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'small';
+      button.textContent = category;
+      button.setAttribute('aria-pressed', String(category === state.category));
+      button.addEventListener('click', function () {
+        state.category = category;
+        state.sort = { column: null, dir: 1 };
+        render();
+      });
+      tabs.appendChild(button);
+    });
+  }
+
+  function renderOptions() {
+    var available = hasSeasonTotals();
+    $('useSeasonTotalsWrap').classList.toggle('hidden', !available);
+    $('useSeasonTotals').checked = state.useSeasonTotals;
+    $('useSeasonTotals').disabled = state.perGame || !allGamesSelected();
+    $('perGame').checked = state.perGame;
+
+    var reason = '';
+    if (state.perGame) reason = 'Showing one row per player per game.';
+    else if (usingSeasonTotals(state.category)) reason = "Using GameChanger's own season totals.";
+    else if (available && !allGamesSelected()) reason = 'Games are filtered, so totals are recalculated from the selected box scores.';
+    else reason = 'GameChanger reports no season totals for ' +
+      (state.category || 'this category') + ', so they are calculated from the selected box scores.';
+    $('modeNote').textContent = reason;
+  }
+
+  function renderPreview() {
+    if (!state.category) {
+      $('preview').innerHTML = '<p class="muted">No stats found in this capture.</p>';
+      $('rowCount').textContent = '';
+      return;
+    }
+    var table = buildTable(state.category);
+    $('rowCount').textContent = table.rows.length + ' row' + (table.rows.length === 1 ? '' : 's');
+
+    if (!table.rows.length) {
+      $('preview').innerHTML = '<p class="muted">Nothing to show — select at least one game, ' +
+        'or switch stat category.</p>';
+      return;
+    }
+
+    var html = '<div class="table-wrap"><table><thead><tr>' +
+      table.headers.map(function (h) {
+        var arrow = state.sort.column === h ? (state.sort.dir > 0 ? ' ▲' : ' ▼') : '';
+        return '<th data-col="' + escapeHtml(h) + '" title="' +
+          escapeHtml(GCNormalize.LABELS[h] || h) + '">' + escapeHtml(h) + arrow + '</th>';
+      }).join('') +
+      '</tr></thead><tbody>' +
+      table.rows.map(function (row) {
+        return '<tr>' + row.map(function (cell, i) {
+          if (cell === '' || cell == null) return '<td></td>';
+          return '<td>' + escapeHtml(displayValue(table.headers[i], cell)) + '</td>';
+        }).join('') + '</tr>';
+      }).join('') +
+      '</tbody></table></div>';
+
+    $('preview').innerHTML = html;
+    Array.prototype.forEach.call($('preview').querySelectorAll('th'), function (th) {
+      th.addEventListener('click', function () {
+        var column = th.getAttribute('data-col');
+        if (state.sort.column === column) state.sort.dir *= -1;
+        else state.sort = { column: column, dir: column === 'Player' || column === '#' ? 1 : -1 };
+        renderPreview();
+      });
+    });
+  }
+
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  /* ---------------------------------------------------------------- exports */
+
+  function describeFilters() {
+    var t = team();
+    var season = state.seasonId === 'all'
+      ? 'All seasons'
+      : (t.seasons.filter(function (s) { return s.id === state.seasonId; })[0] || {}).name || state.seasonId;
+    var picked = selectedGameIds().length;
+    var total = seasonGames().length;
+
+    // The basis can differ per category, so say so rather than claiming one.
+    var reported = categories().filter(function (c) { return usingSeasonTotals(c); }).length;
+    var basis;
+    if (state.perGame) basis = 'Per-game box scores';
+    else if (!reported) basis = 'Recalculated from selected box scores';
+    else if (reported === categories().length) basis = 'GameChanger season totals';
+    else basis = 'GameChanger season totals where reported, otherwise recalculated from box scores';
+
+    return {
+      team: t.name,
+      season: season,
+      games: picked === total ? 'All ' + total + ' games' : picked + ' of ' + total + ' games',
+      basis: basis,
+      capturedAt: state.model.capturedAt || 'unknown'
+    };
+  }
+
+  function baseFilename() {
+    var t = team();
+    var season = state.seasonId === 'all' ? 'all-seasons' : state.seasonId;
+    return (t.name + '-' + season)
+      .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+  }
+
+  function selectedGameList() {
+    var picked = {};
+    selectedGameIds().forEach(function (id) { picked[id] = true; });
+    return seasonGames().filter(function (g) { return picked[g.id]; });
+  }
+
+  function exportXlsx() {
+    var info = describeFilters();
+    var sheets = [{
+      name: 'Summary',
+      rows: [['Field', 'Value'],
+        ['Team', info.team], ['Season', info.season], ['Games', info.games],
+        ['Stat basis', info.basis], ['Captured', info.capturedAt],
+        ['Exported', new Date().toISOString()],
+        [], ['Games included', '']]
+        .concat(selectedGameList().map(function (g) {
+          return [g.dateLabel || '', g.opponent ? 'vs ' + g.opponent : g.label];
+        }))
+    }];
+
+    categories().forEach(function (category) {
+      var previous = state.category;
+      state.category = category;
+      var table = buildTable(category);
+      state.category = previous;
+      if (table.rows.length) sheets.push({ name: category, rows: [table.headers].concat(table.rows) });
+    });
+
+    GCExport.download(GCExport.xlsx(sheets), baseFilename() + '.xlsx');
+    setStatus('Exported ' + sheets.length + ' sheet(s) to Excel.');
+  }
+
+  function exportCsv() {
+    var table = buildTable(state.category);
+    var rows = [table.headers].concat(table.rows);
+    GCExport.download(GCExport.csv(rows),
+      baseFilename() + '-' + state.category.toLowerCase() + '.csv', 'text/csv;charset=utf-8');
+    setStatus('Exported ' + state.category + ' as CSV.');
+  }
+
+  function exportText() {
+    var info = describeFilters();
+    var sections = categories().map(function (category) {
+      var previous = state.category;
+      state.category = category;
+      var table = buildTable(category);
+      state.category = previous;
+      if (!table.rows.length) return null;
+      return { title: info.team + ' — ' + category, rows: [table.headers].concat(table.rows) };
+    }).filter(Boolean);
+
+    if (sections.length) {
+      sections[0].notes = ['Season: ' + info.season, 'Games: ' + info.games, 'Basis: ' + info.basis];
+    }
+    GCExport.download(GCExport.text(sections), baseFilename() + '.txt', 'text/plain;charset=utf-8');
+    setStatus('Exported ' + sections.length + ' section(s) as plaintext.');
+  }
+
+  /* ------------------------------------------------------------ data loading */
+
+  function loadBundle(bundle, source) {
+    var model;
+    try {
+      model = GCNormalize.normalize(bundle);
+    } catch (err) {
+      setStatus(err.message, true);
+      return;
+    }
+    if (!model.teams.length) {
+      setStatus('That capture contains no teams.', true);
+      return;
+    }
+
+    state.model = model;
+    state.selectedGames = {};
+    state.sort = { column: null, dir: 1 };
+
+    var select = $('team');
+    select.innerHTML = '';
+    model.teams.forEach(function (t) {
+      var option = document.createElement('option');
+      option.value = t.id;
+      option.textContent = t.name + (t.sport ? ' · ' + t.sport : '');
+      select.appendChild(option);
+    });
+    select.value = model.teams[0].id;
+    state.teamId = model.teams[0].id;
+    selectAllGames(true);
+    render();
+
+    var statRows = model.teams.reduce(function (n, t) { return n + t.rows.length; }, 0);
+    setStatus('Loaded ' + model.teams.length + ' team(s) and ' + statRows +
+      ' stat line(s)' + (source ? ' from ' + source : '') + '.');
+  }
+
+  function selectAllGames(value) {
+    seasonGames().forEach(function (g) { state.selectedGames[g.id] = value; });
+  }
+
+  function setStatus(message, isError) {
+    var el = $('status');
+    el.textContent = message;
+    el.classList.toggle('error', !!isError);
+  }
+
+  function readFile(file) {
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        loadBundle(JSON.parse(reader.result), file.name);
+      } catch (err) {
+        setStatus('Could not parse that file as JSON.', true);
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  /* -------------------------------------------------------------- direct mode */
+
+  function connectDirect() {
+    var button = $('connect');
+    button.disabled = true;
+    setStatus('Contacting the GameChanger API…');
+
+    window.__gcExtract.run({
+      download: false,
+      token: $('token').value.trim() || null,
+      base: $('apiBase').value.trim() || null
+    }).then(function (bundle) {
+      loadBundle(bundle, 'the GameChanger API');
+    }).catch(function (err) {
+      setStatus('Direct connection failed: ' + (err && err.message || err) +
+        ' — browsers block cross-origin API calls from this page, so the console ' +
+        'method below is the reliable route.', true);
+    }).then(function () {
+      button.disabled = false;
+    });
+  }
+
+  /* --------------------------------------------------------------------- init */
+
+  function init() {
+    $('file').addEventListener('change', function (e) {
+      if (e.target.files && e.target.files[0]) readFile(e.target.files[0]);
+    });
+
+    document.addEventListener('dragover', function (e) { e.preventDefault(); });
+    document.addEventListener('drop', function (e) {
+      e.preventDefault();
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]);
+    });
+
+    $('pasteLoad').addEventListener('click', function () {
+      var text = $('pasteJson').value.trim();
+      if (!text) { setStatus('Paste the capture JSON first.', true); return; }
+      try {
+        loadBundle(JSON.parse(text), 'pasted JSON');
+      } catch (err) {
+        setStatus('That is not valid JSON.', true);
+      }
+    });
+
+    $('copySnippet').addEventListener('click', function () {
+      var source = document.getElementById('capture-source').textContent;
+      var payload = source + '\n__gcExtract.run();';
+      navigator.clipboard.writeText(payload).then(function () {
+        setStatus('Snippet copied. Paste it into the console on web.gc.com.');
+      }, function () {
+        $('snippetBox').classList.remove('hidden');
+        $('snippetBox').value = payload;
+        $('snippetBox').select();
+        setStatus('Clipboard blocked — the snippet is selected below, copy it manually.');
+      });
+    });
+
+    $('team').addEventListener('change', function (e) {
+      state.teamId = e.target.value;
+      state.selectedGames = {};
+      state.seasonId = 'all';
+      state.sort = { column: null, dir: 1 };
+      renderSeasons(team());
+      selectAllGames(true);
+      render();
+    });
+
+    $('season').addEventListener('change', function (e) {
+      state.seasonId = e.target.value;
+      selectAllGames(true);
+      render();
+    });
+
+    $('gameSearch').addEventListener('input', function (e) {
+      state.gameFilterText = e.target.value;
+      renderGames();
+    });
+
+    $('selectAll').addEventListener('click', function () {
+      selectAllGames(true); renderGames(); renderOptions(); renderPreview();
+    });
+    $('selectNone').addEventListener('click', function () {
+      selectAllGames(false); renderGames(); renderOptions(); renderPreview();
+    });
+
+    $('perGame').addEventListener('change', function (e) {
+      state.perGame = e.target.checked;
+      state.sort = { column: null, dir: 1 };
+      renderOptions(); renderPreview();
+    });
+    $('useSeasonTotals').addEventListener('change', function (e) {
+      state.useSeasonTotals = e.target.checked;
+      renderOptions(); renderPreview();
+    });
+
+    $('exportXlsx').addEventListener('click', exportXlsx);
+    $('exportCsv').addEventListener('click', exportCsv);
+    $('exportText').addEventListener('click', exportText);
+    $('connect').addEventListener('click', connectDirect);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
+
+</body>
+</html>

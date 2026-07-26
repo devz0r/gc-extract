@@ -1,0 +1,12 @@
+{
+  "name": "gc-extract",
+  "version": "1.0.0",
+  "description": "Extract GameChanger player stats and export them to Excel, CSV or plaintext",
+  "private": true,
+  "scripts": {
+    "build": "node build.js",
+    "test": "node test/smoke.js",
+    "test:ui": "node build.js && node test/ui.js"
+  },
+  "license": "MIT"
+}
