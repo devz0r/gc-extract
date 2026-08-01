@@ -132,24 +132,109 @@
   var nativeFetch = window.fetch.bind(window);
   var base = null;
   var auth = null;
+  var TIMEOUT_MS = 15000;
 
   function get(path, overrides) {
     var url = /^https?:/.test(path) ? path : (overrides && overrides.base || base) + path;
     var headers = { Accept: 'application/json' };
     var use = (overrides && overrides.auth) || auth || {};
     Object.keys(use).forEach(function (k) { headers[k] = use[k]; });
-    return nativeFetch(url, { method: 'GET', headers: headers, credentials: 'include' })
+
+    var init = { method: 'GET', headers: headers, credentials: 'include' };
+    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = null;
+    if (controller) {
+      init.signal = controller.signal;
+      timer = setTimeout(function () { controller.abort(); }, TIMEOUT_MS);
+    }
+    var done = function () { if (timer) clearTimeout(timer); };
+    var started = Date.now();
+
+    return nativeFetch(url, init)
       .then(function (res) {
         return res.text().then(function (body) {
+          done();
           var data = null;
           try { data = JSON.parse(body); } catch (e) { /* not JSON */ }
-          return { status: res.status, ok: res.ok && data !== null, data: data };
+          return { status: res.status, ok: res.ok && data !== null, data: data, ms: Date.now() - started };
         });
       })
       .catch(function (err) {
-        return { status: 0, ok: false, data: null, error: String(err && err.message || err) };
+        done();
+        var aborted = err && (err.name === 'AbortError' || /abort/i.test(String(err.message)));
+        return {
+          status: aborted ? 'timeout' : 0,
+          ok: false,
+          data: null,
+          ms: Date.now() - started,
+          error: aborted ? 'no response within ' + (TIMEOUT_MS / 1000) + 's' : String(err && err.message || err)
+        };
       });
   }
+
+  /* ------------------------------------------------------------ environment */
+
+  // A perpetually loading web app is usually a stale service worker, a blocked
+  // request, or an expired session. Record enough to tell those apart.
+  function describeEnvironment() {
+    var env = {
+      online: navigator.onLine,
+      secureContext: window.isSecureContext,
+      serviceWorkers: 'unknown',
+      storageKeys: []
+    };
+
+    // Replace id-like runs in place. Splitting on separators first would shred
+    // a UUID into fragments too short to recognise, leaking most of it.
+    var redactKey = function (key) {
+      return String(key)
+        .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '<id>')
+        .replace(/[0-9a-f]{16,}/gi, '<id>')
+        .replace(/\d{4,}/g, '<id>');
+    };
+
+    [['local', window.localStorage], ['session', window.sessionStorage]].forEach(function (pair) {
+      var store = pair[1];
+      if (!store) return;
+      for (var i = 0; i < store.length; i++) {
+        try { env.storageKeys.push(pair[0] + ':' + redactKey(store.key(i))); } catch (e) { /* skip */ }
+      }
+    });
+
+    if (!navigator.serviceWorker || !navigator.serviceWorker.getRegistrations) {
+      return Promise.resolve(env);
+    }
+    return navigator.serviceWorker.getRegistrations().then(function (regs) {
+      env.serviceWorkers = regs.length;
+      if (regs.length) {
+        report.notes.push(
+          regs.length + ' service worker(s) registered. A stale one is the usual cause of a ' +
+          'web app that loads forever — see __gcUnstick() to clear it.'
+        );
+      }
+      return env;
+    }, function () { return env; });
+  }
+
+  // Clears the service worker and cache for this origin and reloads. Does not
+  // touch localStorage, so the session survives and you stay signed in.
+  window.__gcUnstick = function () {
+    var jobs = [];
+    if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+      jobs.push(navigator.serviceWorker.getRegistrations().then(function (regs) {
+        return Promise.all(regs.map(function (r) { return r.unregister(); }));
+      }));
+    }
+    if (window.caches && caches.keys) {
+      jobs.push(caches.keys().then(function (keys) {
+        return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+      }));
+    }
+    return Promise.all(jobs).then(function () {
+      console.log('%c[gc-extract] cleared service workers and caches; reloading…', 'color:#0a7');
+      location.reload();
+    });
+  };
 
   function looksLikeJwt(v) {
     return typeof v === 'string' && /^ey[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\./.test(v);
@@ -277,14 +362,29 @@
 
   console.log('%c[gc-extract] probing endpoints…', 'color:#0a7');
 
-  connect().then(function (ok) {
+  describeEnvironment().then(function (env) {
+    report.environment = env;
+    return connect();
+  }).then(function (ok) {
     if (!ok) {
+      var timedOut = Object.keys(report.routes).some(function (group) {
+        return report.routes[group].some(function (r) { return r.status === 'timeout'; });
+      });
       report.notes.push(
-        'Could not authenticate against any known API base. Either you are not ' +
-        'signed in on this tab, or the API has moved. Run __gcExtract.watch() ' +
-        'from the capture snippet instead — it reads the real endpoints from the ' +
-        "app's own traffic."
+        timedOut
+          ? 'The API accepted the connection but never answered. That is a ' +
+            'GameChanger-side stall, not a problem with your account — try again later.'
+          : 'Could not authenticate against any known API base. Either you are not ' +
+            'signed in on this tab, or the API has moved. Run __gcExtract.watch() ' +
+            'from the capture snippet instead — it reads the real endpoints from the ' +
+            "app's own traffic."
       );
+      if (!report.tokenFound) {
+        report.notes.push(
+          'No session token was found in storage, so you are probably not signed ' +
+          'in on this tab. Sign in at web.gc.com/login and run this again.'
+        );
+      }
       return null;
     }
     return probeGroup('me', ROUTES.me, {}).then(function (me) {

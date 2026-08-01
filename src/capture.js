@@ -161,6 +161,11 @@
 
   var nativeFetch = window.fetch.bind(window);
 
+  // A request that never settles would stall the whole crawl, which is exactly
+  // what happens when GameChanger is having one of its slow days. Give up and
+  // move on to the next candidate instead.
+  var TIMEOUT_MS = 20000;
+
   function request(path, opts) {
     opts = opts || {};
     var base = opts.base || state.base;
@@ -169,17 +174,35 @@
     var auth = opts.auth || state.auth;
     if (auth) Object.keys(auth).forEach(function (k) { headers[k] = auth[k]; });
 
-    return nativeFetch(url, { method: 'GET', headers: headers, credentials: 'include' })
+    var init = { method: 'GET', headers: headers, credentials: 'include' };
+    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = null;
+    if (controller) {
+      init.signal = controller.signal;
+      timer = setTimeout(function () { controller.abort(); }, opts.timeout || TIMEOUT_MS);
+    }
+    var done = function () { if (timer) clearTimeout(timer); };
+
+    return nativeFetch(url, init)
       .then(function (res) {
-        if (!res.ok) return { ok: false, status: res.status, url: url };
+        if (!res.ok) { done(); return { ok: false, status: res.status, url: url }; }
         return res.text().then(function (text) {
+          done();
           var data;
           try { data = JSON.parse(text); } catch (e) { return { ok: false, status: 415, url: url }; }
           return { ok: true, status: res.status, url: url, data: data };
         });
       })
       .catch(function (err) {
-        return { ok: false, status: 0, url: url, error: String(err && err.message || err) };
+        done();
+        var aborted = err && (err.name === 'AbortError' || /abort/i.test(String(err.message)));
+        return {
+          ok: false,
+          status: 0,
+          url: url,
+          timedOut: !!aborted,
+          error: aborted ? 'timed out' : String(err && err.message || err)
+        };
       });
   }
 
@@ -526,7 +549,9 @@
     stop: stop,
     save: save,
     state: state,
-    routes: ROUTES
+    routes: ROUTES,
+    // Check a single endpoint by hand: __gcExtract.probe('https://…/teams')
+    probe: function (url, timeout) { return request(url, { timeout: timeout }); }
   };
 
   log('ready. Run __gcExtract.run() to capture your stats.');

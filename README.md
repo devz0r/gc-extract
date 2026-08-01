@@ -39,6 +39,24 @@ Then pick a team, a season, and which games to include, and export.
 `gc-capture.bookmarklet.txt` holds the same snippet as a bookmarklet if you
 would rather save it as a bookmark and click it than paste each time.
 
+### If web.gc.com sits on a loading spinner
+
+The capture does not need the app's interface — it talks to the API directly —
+so **try the snippet on the stuck tab first.** It often works while the spinner
+is still going.
+
+If that fails, the diagnostic below tells you which of these it is:
+
+| What the report says | What it means |
+|---|---|
+| `tokenFound: false` | Not signed in on that tab. Go to `web.gc.com/login`. |
+| `status: "timeout"` | GameChanger is stalling. Not your account; try later. |
+| `serviceWorkers: 1` or more | Stale cached build — the usual cause of a permanent spinner. Run `__gcUnstick()`, which clears the service worker and cache for the origin and reloads. It does not touch `localStorage`, so you stay signed in. |
+
+Ad blockers and strict privacy modes also block requests the app waits on, so a
+private window with extensions disabled is worth ruling out. GameChanger has
+recurring platform incidents, so an outage is a live possibility too.
+
 ### If the capture comes back empty
 
 The snippet does not hardcode a single set of endpoints — it tries a list of

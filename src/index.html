@@ -44,6 +44,26 @@
             aria-label="Capture snippet"></textarea>
 
   <details>
+    <summary>web.gc.com stuck on a loading spinner?</summary>
+    <p class="muted">
+      The capture does not need the app's interface — it talks to the API directly. So try
+      the snippet on the stuck tab first; it often works while the spinner is still going.
+    </p>
+    <p class="muted">
+      If it reports no session token, you are not signed in on that tab: go to
+      <code>web.gc.com/login</code>. If it reports that the API never answered, that is a
+      GameChanger-side stall and waiting is the fix. A spinner that persists across reloads
+      is usually a stale service worker — run the diagnostic below and then
+      <code>__gcUnstick()</code>, which clears the service worker and cache for the site and
+      reloads. It leaves your login alone.
+    </p>
+    <p class="muted">
+      Worth ruling out too: ad blockers and strict privacy modes block the API calls the app
+      waits on. Try a private window with extensions disabled.
+    </p>
+  </details>
+
+  <details>
     <summary>Nothing came back? Teach the snippet your account's endpoints</summary>
     <p class="muted">
       The snippet tries a list of known API paths and keeps whichever answers. If GameChanger

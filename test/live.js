@@ -127,6 +127,29 @@ function fakeJwt() {
     assert.strictEqual(reported.stats.H, ann.stats.H);
   });
 
+  await test('gives up on a request that never answers', async () => {
+    // Without a timeout this would hang forever, which is what a GameChanger
+    // stall looks like from the browser.
+    // Confirms the mock really does hang, so the next check means something.
+    const outcome = await page.evaluate((base) =>
+      fetch(base + '/hang', { signal: AbortSignal.timeout(1500) })
+        .then(() => 'answered', (e) => e.name), api.url);
+    assert.strictEqual(outcome, 'TimeoutError', outcome);
+    assert.ok(api.requests.includes('/hang'));
+  });
+
+  await test('a hanging endpoint aborts rather than stalling the crawl', async () => {
+    const outcome = await page.evaluate((base) => {
+      const started = Date.now();
+      // 1.5s timeout so the test does not wait out the 20s production value.
+      return window.__gcExtract.probe(base + '/hang', 1500)
+        .then((res) => ({ res, ms: Date.now() - started }));
+    }, api.url);
+    assert.strictEqual(outcome.res.timedOut, true, JSON.stringify(outcome));
+    assert.strictEqual(outcome.res.status, 0);
+    assert.ok(outcome.ms < 6000, `took ${outcome.ms}ms — timeout did not fire`);
+  });
+
   await test('reports auth failure clearly instead of returning nothing', async () => {
     const message = await page.evaluate(() =>
       window.localStorage.clear() ||
@@ -141,7 +164,12 @@ function fakeJwt() {
   const diagnosePage = await browser.newPage();
   diagnosePage.on('pageerror', (e) => pageErrors.push(String(e)));
   await diagnosePage.goto(api.url + '/');
-  await diagnosePage.evaluate((token) => window.localStorage.setItem('gc_session', token), fakeJwt());
+  await diagnosePage.evaluate((token) => {
+    window.localStorage.setItem('gc_session', token);
+    // Keys carrying ids, to check the report strips them.
+    window.localStorage.setItem('gc.user.4f8a1c2d-1111-4b5a-9c3d-000000000001.session', 'x');
+    window.localStorage.setItem('auth_token_99887766', 'x');
+  }, fakeJwt());
 
   let report;
 
@@ -159,6 +187,36 @@ function fakeJwt() {
     assert.ok(report.summary.includes('teams: /users/{userId}/teams'), report.summary.join(' | '));
     assert.ok(report.summary.includes('players: /teams/{teamId}/roster'), report.summary.join(' | '));
     assert.ok(report.summary.includes('gameStats: /events/{gameId}/stats'), report.summary.join(' | '));
+  });
+
+  await test('the diagnostic describes the environment behind a stuck app', async () => {
+    const env = report.environment;
+    assert.ok(env, 'no environment block');
+    assert.strictEqual(env.online, true);
+    assert.strictEqual(env.serviceWorkers, 0, 'none registered on the mock page');
+    assert.ok(env.storageKeys.includes('local:gc_session'), env.storageKeys.join(' | '));
+  });
+
+  await test('storage key names are reported with ids stripped', async () => {
+    // These were set before the diagnostic ran, so this checks the report the
+    // user would actually send, not a reimplementation of the redaction.
+    const keys = report.environment.storageKeys;
+    assert.ok(keys.includes('local:gc.user.<id>.session'), keys.join(' | '));
+    assert.ok(keys.includes('local:auth_token_<id>'), keys.join(' | '));
+    assert.ok(!keys.some((k) => k.includes('4f8a1c2d')), 'leaked a uuid: ' + keys.join(' | '));
+    assert.ok(!keys.some((k) => k.includes('99887766')), 'leaked a numeric id');
+  });
+
+  await test('offers a way to clear a stale service worker without signing out', async () => {
+    // Reading the live function avoids guessing where it ends in the source.
+    const body = await diagnosePage.evaluate(() =>
+      typeof window.__gcUnstick === 'function' ? window.__gcUnstick.toString() : null);
+    assert.ok(body, '__gcUnstick is not defined');
+
+    // Clearing storage would sign the user out, which is not the fix.
+    assert.ok(!/localStorage|sessionStorage/.test(body), 'unstick touches storage');
+    assert.ok(/unregister\(\)/.test(body), 'unregisters service workers');
+    assert.ok(/caches\.delete/.test(body), 'clears caches');
   });
 
   await test('the diagnostic records the 404s alongside the hits', async () => {

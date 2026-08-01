@@ -62,6 +62,7 @@ const ROUTES = {
 
 function start() {
   const requests = [];
+  const hung = [];  // responses deliberately left open
 
   const server = http.createServer((req, res) => {
     const path = req.url;
@@ -76,6 +77,14 @@ function start() {
     if (path === '/' || path === '/index.html') {
       res.writeHead(200, { 'Content-Type': 'text/html' });
       res.end('<!doctype html><meta charset="utf-8"><title>mock</title><body>ok</body>');
+      return;
+    }
+
+    // Never answers, authenticated or not. Stands in for the stalls GameChanger
+    // has during an incident, which is what the request timeouts exist to
+    // survive.
+    if (path === '/hang') {
+      hung.push(res);
       return;
     }
 
@@ -101,7 +110,10 @@ function start() {
       resolve({
         url: `http://127.0.0.1:${port}`,
         requests,
-        close: () => new Promise((done) => server.close(done))
+        close: () => {
+          hung.forEach((res) => { try { res.destroy(); } catch (e) { /* already gone */ } });
+          return new Promise((done) => server.close(done));
+        }
       });
     });
   });
