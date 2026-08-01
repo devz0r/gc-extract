@@ -60,13 +60,15 @@ const ROUTES = {
   }
 };
 
-function start() {
+function start(options = {}) {
   const requests = [];
+  const headersSeen = [];
   const hung = [];  // responses deliberately left open
 
   const server = http.createServer((req, res) => {
     const path = req.url;
     requests.push(path);
+    headersSeen.push(req.headers);
 
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', '*');
@@ -85,6 +87,14 @@ function start() {
     // survive.
     if (path === '/hang') {
       hung.push(res);
+      return;
+    }
+
+    // Stands in for GameChanger's AWS WAF: without the challenge token every
+    // API call is refused, which is what breaks their own web app too.
+    if (options.requireWaf && !req.headers['x-aws-waf-token']) {
+      res.writeHead(403, { 'Content-Type': 'text/html', 'x-amzn-waf-action': 'block' });
+      res.end('<html><body>Request blocked</body></html>');
       return;
     }
 
@@ -110,6 +120,7 @@ function start() {
       resolve({
         url: `http://127.0.0.1:${port}`,
         requests,
+        headersSeen,
         close: () => {
           hung.forEach((res) => { try { res.destroy(); } catch (e) { /* already gone */ } });
           return new Promise((done) => server.close(done));

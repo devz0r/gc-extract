@@ -58,8 +58,14 @@
       reloads. It leaves your login alone.
     </p>
     <p class="muted">
-      Worth ruling out too: ad blockers and strict privacy modes block the API calls the app
-      waits on. Try a private window with extensions disabled.
+      GameChanger sits behind AWS WAF, which issues a challenge token that every API call
+      needs. If that token cannot be minted, every request fails — including the ones the
+      app itself is waiting on, which looks exactly like a spinner that never finishes. The
+      snippet sends the token when one is available; the diagnostic reports whether one was.
+    </p>
+    <p class="muted">
+      Worth ruling out too: ad blockers and strict privacy modes block both the API calls and
+      the WAF challenge. Try a private window with extensions disabled.
     </p>
   </details>
 

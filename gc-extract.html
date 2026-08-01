@@ -224,8 +224,14 @@ details[open] summary { margin-bottom: 0.6rem; }
       reloads. It leaves your login alone.
     </p>
     <p class="muted">
-      Worth ruling out too: ad blockers and strict privacy modes block the API calls the app
-      waits on. Try a private window with extensions disabled.
+      GameChanger sits behind AWS WAF, which issues a challenge token that every API call
+      needs. If that token cannot be minted, every request fails — including the ones the
+      app itself is waiting on, which looks exactly like a spinner that never finishes. The
+      snippet sends the token when one is available; the diagnostic reports whether one was.
+    </p>
+    <p class="muted">
+      Worth ruling out too: ad blockers and strict privacy modes block both the API calls and
+      the WAF challenge. Try a private window with extensions disabled.
     </p>
   </details>
 
@@ -377,11 +383,19 @@ details[open] summary { margin-bottom: 0.6rem; }
 
   var VERSION = 1;
 
-  var API_BASES = [
-    'https://api.team-manager.gc.com',
-    'https://api.gc.com',
-    'https://api.team-manager.gc.com/v1'
-  ];
+  function apiBases() {
+    var bases = [
+      'https://api.team-manager.gc.com',
+      'https://api.gc.com',
+      'https://api.team-manager.gc.com/v1'
+    ];
+    // The API may also be proxied under the app's own origin, which sidesteps
+    // cross-origin restrictions entirely when it is.
+    if (/(^|\.)gc\.com$/i.test(location.hostname)) {
+      bases.push(location.origin + '/api', location.origin);
+    }
+    return bases;
+  }
 
   // Candidate paths per resource. `{...}` segments are filled from context.
   var ROUTES = {
@@ -486,8 +500,45 @@ details[open] summary { margin-bottom: 0.6rem; }
     return out;
   }
 
+  function cookieValue(name) {
+    var match = document.cookie.match(new RegExp('(?:^|;\\s*)' + name + '=([^;]*)'));
+    if (!match) return null;
+    try { return decodeURIComponent(match[1]); } catch (e) { return match[1]; }
+  }
+
+  // GameChanger sits behind AWS WAF, which issues a challenge token its API
+  // requires. Same-origin requests carry it as a cookie automatically;
+  // cross-origin ones have to send it as the x-aws-waf-token header.
+  function wafToken() {
+    try {
+      var integration = window.AwsWafIntegration;
+      if (integration && typeof integration.getToken === 'function') {
+        return Promise.resolve(integration.getToken()).then(
+          function (token) { return token || cookieValue('aws-waf-token'); },
+          function () { return cookieValue('aws-waf-token'); }
+        );
+      }
+    } catch (e) { /* integration not loaded */ }
+    return Promise.resolve(cookieValue('aws-waf-token'));
+  }
+
   function findTokens() {
     var found = [];
+
+    // GameChanger keeps the session under "eden-auth-tokens". Look there first
+    // so the access token wins over any stale JWT lying around in storage.
+    try {
+      var eden = window.localStorage.getItem('eden-auth-tokens');
+      if (eden) {
+        var parsed = JSON.parse(eden);
+        ['access_token', 'accessToken', 'access', 'token', 'id_token', 'idToken']
+          .forEach(function (key) {
+            if (parsed && looksLikeJwt(parsed[key])) found.push(parsed[key]);
+          });
+        harvestTokens(parsed, 0, found);
+      }
+    } catch (e) { /* absent or not JSON */ }
+
     [window.localStorage, window.sessionStorage].forEach(function (store) {
       if (!store) return;
       for (var i = 0; i < store.length; i++) {
@@ -500,9 +551,13 @@ details[open] summary { margin-bottom: 0.6rem; }
       try { v = decodeURIComponent(v); } catch (e) { /* leave raw */ }
       if (looksLikeJwt(v)) found.push(v);
     });
-    // Prefer the longest-lived token when several are present.
+    // Discovery order already puts the session token first; only demote the
+    // ones that have visibly expired, keeping that order otherwise.
     var unique = found.filter(function (t, i) { return found.indexOf(t) === i; });
-    return unique.sort(function (a, b) { return expiryOf(b) - expiryOf(a); });
+    var now = Date.now() / 1000;
+    var live = unique.filter(function (t) { return expiryOf(t) === 0 || expiryOf(t) > now; });
+    var stale = unique.filter(function (t) { return live.indexOf(t) < 0; });
+    return live.concat(stale);
   }
 
   function expiryOf(jwt) {
@@ -528,6 +583,7 @@ details[open] summary { margin-bottom: 0.6rem; }
     var headers = { Accept: 'application/json' };
     var auth = opts.auth || state.auth;
     if (auth) Object.keys(auth).forEach(function (k) { headers[k] = auth[k]; });
+    if (state.wafToken) headers['x-aws-waf-token'] = state.wafToken;
 
     var init = { method: 'GET', headers: headers, credentials: 'include' };
     var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -637,13 +693,27 @@ details[open] summary { margin-bottom: 0.6rem; }
 
   /* --------------------------------------------------------- watch / learn */
 
+  // Path segments that own the identifier following them, in REST style.
+  var COLLECTIONS = ['teams', 'games', 'events', 'players', 'users', 'persons',
+    'seasons', 'accounts', 'rosters', 'members', 'schedule'];
+
+  // Reads as a resource name rather than an identifier.
+  function wordlike(seg) {
+    return /^[a-z][a-z_-]{3,}$/i.test(seg) && /[aeiou]/i.test(seg);
+  }
+
   function templateOf(url) {
     try {
       var u = new URL(url);
-      var path = u.pathname.split('/').map(function (seg) {
+      var segments = u.pathname.split('/');
+      var path = segments.map(function (seg, i) {
         if (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(seg)) return '{id}';
         if (/^\d{4,}$/.test(seg)) return '{id}';
         if (/^[0-9a-f]{24,}$/i.test(seg)) return '{id}';
+        // Short ids like "t1" match no id format, so fall back to position:
+        // whatever follows a collection and does not read as a resource name.
+        var prev = segments[i - 1];
+        if (seg && prev && COLLECTIONS.indexOf(prev) >= 0 && !wordlike(seg)) return '{id}';
         return seg;
       }).join('/');
       return { origin: u.origin, path: path };
@@ -669,7 +739,12 @@ details[open] summary { margin-bottom: 0.6rem; }
     }[resource];
 
     var out = [];
-    state.observed.forEach(function (entry) {
+    // Routes the app got a 200 from are the strongest evidence, so try those
+    // first; the rest still beat guessing.
+    var ordered = state.observed.slice().sort(function (a, b) {
+      return (b.status === 200 ? 1 : 0) - (a.status === 200 ? 1 : 0);
+    });
+    ordered.forEach(function (entry) {
       if (!wanted.test(entry.path)) return;
       var path = placeholder ? entry.path.replace(/\{id\}/g, '{' + placeholder + '}') : entry.path;
       // A game-stats route carries both ids; the first is usually the team.
@@ -684,16 +759,21 @@ details[open] summary { margin-bottom: 0.6rem; }
   function watch() {
     if (state.watching) { log('already watching'); return; }
     state.watching = true;
+    // Failures are recorded too. When the app itself is broken, the requests
+    // that are failing are precisely the ones worth seeing.
     var record = function (url, status) {
-      if (status && status >= 400) return;
       var t = templateOf(url);
-      if (!t || !/gc\.com$/.test(new URL(t.origin).hostname.replace(/^.*?\./, '')) ) {
-        if (!t || t.origin.indexOf('gc.com') < 0) return;
-      }
-      if (t.origin.indexOf('gc.com') < 0) return;
-      if (!state.base) state.base = t.origin;
-      var known = state.observed.some(function (e) { return e.origin === t.origin && e.path === t.path; });
-      if (!known) { state.observed.push(t); log('learned', t.origin + t.path); }
+      // The page's own origin counts: the API may be proxied under it.
+      if (!t || (t.origin !== location.origin && t.origin.indexOf('gc.com') < 0)) return;
+      var known = state.observed.some(function (e) {
+        return e.origin === t.origin && e.path === t.path;
+      });
+      if (known) return;
+      t.status = status || 0;
+      state.observed.push(t);
+      // Prefer a dedicated API host over the page's own origin.
+      if (!state.base && t.origin !== location.origin) state.base = t.origin;
+      log('learned', t.status, t.origin + t.path);
     };
 
     window.fetch = function (input, init) {
@@ -720,15 +800,29 @@ details[open] summary { margin-bottom: 0.6rem; }
     state.watching = false;
     state.resolved = {};
     log('stopped. Learned ' + state.observed.length + ' route(s). Now run __gcExtract.run()');
-    return state.observed.map(function (e) { return e.origin + e.path; });
+    // Successful routes first — those are the ones worth reading.
+    return state.observed.slice().sort(function (a, b) {
+      return (b.status === 200 ? 1 : 0) - (a.status === 200 ? 1 : 0);
+    }).map(function (e) { return e.status + '  ' + e.origin + e.path; });
   }
 
   /* ---------------------------------------------------------- connect/crawl */
 
   function connect(options) {
+    return wafToken().then(function (token) {
+      if (token) {
+        state.wafToken = token;
+        log('using AWS WAF challenge token');
+      }
+      return connectWith(options);
+    });
+  }
+
+  function connectWith(options) {
     var tokens = findTokens();
     if (options && options.token) tokens = [options.token].concat(tokens);
-    var bases = state.base ? [state.base].concat(API_BASES) : API_BASES;
+    var all = apiBases();
+    var bases = state.base ? [state.base].concat(all) : all;
     var attempts = [];
     bases.forEach(function (base) {
       AUTH_STYLES.forEach(function (style) {
@@ -935,6 +1029,11 @@ details[open] summary { margin-bottom: 0.6rem; }
     'https://api.team-manager.gc.com/v1'
   ];
 
+  // The API may be proxied under the app's own origin.
+  if (/(^|\.)gc\.com$/i.test(location.hostname)) {
+    API_BASES.push(location.origin + '/api', location.origin);
+  }
+
   // Lets the test suite point the probe at a stand-in server.
   if (window.__gcDiagnoseBase) API_BASES.unshift(window.__gcDiagnoseBase);
 
@@ -974,10 +1073,17 @@ details[open] summary { margin-bottom: 0.6rem; }
     apiBase: null,
     authHeader: null,
     tokenFound: false,
+    wafToken: null,
     observed: [],
+    connectAttempts: [],
     routes: {},
     notes: []
   };
+
+  // Response headers worth seeing: they distinguish a firewall block from a
+  // missing route. Only these are read, and none of them carry personal data.
+  var HEADERS_OF_INTEREST = ['server', 'x-amzn-waf-action', 'x-amzn-errortype',
+    'x-cache', 'via', 'content-type', 'www-authenticate', 'x-amz-cf-pop'];
 
   /* ------------------------------------------------------------ redaction */
 
@@ -1046,6 +1152,7 @@ details[open] summary { margin-bottom: 0.6rem; }
   var nativeFetch = window.fetch.bind(window);
   var base = null;
   var auth = null;
+  var wafTokenValue = null;
   var TIMEOUT_MS = 15000;
 
   function get(path, overrides) {
@@ -1053,6 +1160,7 @@ details[open] summary { margin-bottom: 0.6rem; }
     var headers = { Accept: 'application/json' };
     var use = (overrides && overrides.auth) || auth || {};
     Object.keys(use).forEach(function (k) { headers[k] = use[k]; });
+    if (wafTokenValue) headers['x-aws-waf-token'] = wafTokenValue;
 
     var init = { method: 'GET', headers: headers, credentials: 'include' };
     var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -1066,11 +1174,26 @@ details[open] summary { margin-bottom: 0.6rem; }
 
     return nativeFetch(url, init)
       .then(function (res) {
+        var headers = {};
+        HEADERS_OF_INTEREST.forEach(function (name) {
+          var value = res.headers.get(name);
+          if (value) headers[name] = value;
+        });
         return res.text().then(function (body) {
           done();
           var data = null;
           try { data = JSON.parse(body); } catch (e) { /* not JSON */ }
-          return { status: res.status, ok: res.ok && data !== null, data: data, ms: Date.now() - started };
+          return {
+            status: res.status,
+            ok: res.ok && data !== null,
+            data: data,
+            ms: Date.now() - started,
+            responseType: res.type,
+            headers: headers,
+            // An HTML body where JSON was expected usually means a login page
+            // or a firewall interstitial came back instead of the API.
+            html: data === null && /^\s*</.test(body)
+          };
         });
       })
       .catch(function (err) {
@@ -1081,7 +1204,11 @@ details[open] summary { margin-bottom: 0.6rem; }
           ok: false,
           data: null,
           ms: Date.now() - started,
-          error: aborted ? 'no response within ' + (TIMEOUT_MS / 1000) + 's' : String(err && err.message || err)
+          // A bare TypeError here is the browser refusing to expose the result:
+          // DNS failure, connection refused, or a blocked cross-origin response.
+          error: aborted
+            ? 'no response within ' + (TIMEOUT_MS / 1000) + 's'
+            : 'blocked or unreachable (' + String(err && err.message || err) + ')'
         };
       });
   }
@@ -1169,8 +1296,43 @@ details[open] summary { margin-bottom: 0.6rem; }
     return out;
   }
 
+  function cookieValue(name) {
+    var match = document.cookie.match(new RegExp('(?:^|;\\s*)' + name + '=([^;]*)'));
+    if (!match) return null;
+    try { return decodeURIComponent(match[1]); } catch (e) { return match[1]; }
+  }
+
+  // GameChanger sits behind AWS WAF; its API rejects requests without the
+  // challenge token when the rule is active.
+  function wafToken() {
+    try {
+      var integration = window.AwsWafIntegration;
+      if (integration && typeof integration.getToken === 'function') {
+        return Promise.resolve(integration.getToken()).then(
+          function (token) { return token || cookieValue('aws-waf-token'); },
+          function () { return cookieValue('aws-waf-token'); }
+        );
+      }
+    } catch (e) { /* integration not loaded */ }
+    return Promise.resolve(cookieValue('aws-waf-token'));
+  }
+
   function findTokens() {
     var found = [];
+
+    // GameChanger keeps the session under "eden-auth-tokens".
+    try {
+      var eden = window.localStorage.getItem('eden-auth-tokens');
+      if (eden) {
+        var parsed = JSON.parse(eden);
+        ['access_token', 'accessToken', 'access', 'token', 'id_token', 'idToken']
+          .forEach(function (key) {
+            if (parsed && looksLikeJwt(parsed[key])) found.push(parsed[key]);
+          });
+        harvest(parsed, 0, found);
+      }
+    } catch (e) { /* absent or not JSON */ }
+
     [window.localStorage, window.sessionStorage].forEach(function (store) {
       if (!store) return;
       for (var i = 0; i < store.length; i++) {
@@ -1228,12 +1390,29 @@ details[open] summary { margin-bottom: 0.6rem; }
     function next() {
       if (i >= attempts.length) return Promise.resolve(false);
       var a = attempts[i++];
-      var probe = ROUTES.me.concat(['/teams']);
+      // One representative path per attempt keeps the report readable; the
+      // full route sweep happens once a base and auth style are known.
+      var probe = [ROUTES.me[0], '/teams'];
       var j = 0;
       function tryPath() {
         if (j >= probe.length) return next();
         var path = probe[j++];
         return get(path, { base: a.base, auth: a.style.build(a.token || '') }).then(function (res) {
+          // Recording every attempt is the point: when nothing succeeds, these
+          // status codes are the only evidence of why.
+          if (report.connectAttempts.length < 40) {
+            report.connectAttempts.push({
+              base: a.base,
+              auth: a.style.name,
+              path: path,
+              status: res.status,
+              ms: res.ms,
+              responseType: res.responseType,
+              headers: res.headers,
+              html: res.html || undefined,
+              error: res.error
+            });
+          }
           if (!res.ok) return tryPath();
           base = a.base;
           auth = a.style.build(a.token || '');
@@ -1274,31 +1453,87 @@ details[open] summary { margin-bottom: 0.6rem; }
     return next();
   }
 
+  // Turns the recorded status codes into a plain statement of what went wrong.
+  // Without this the report says only "nothing answered", which is the least
+  // useful true thing it could say.
+  function interpretFailure() {
+    var attempts = report.connectAttempts;
+    var had = function (predicate) { return attempts.some(predicate); };
+    var every = function (predicate) { return attempts.length > 0 && attempts.every(predicate); };
+
+    if (!attempts.length) {
+      report.notes.push('No requests were attempted, which should not happen — please report this.');
+      return;
+    }
+
+    if (every(function (a) { return a.status === 'timeout'; })) {
+      report.notes.push(
+        'Every request timed out. The API is accepting connections but not ' +
+        'answering — a GameChanger-side stall, not a problem with your account.'
+      );
+    } else if (every(function (a) { return a.status === 0; })) {
+      report.notes.push(
+        'Every request was blocked before a response could be read. From this ' +
+        'page that means one of: the host does not exist, the connection was ' +
+        'refused, or a browser extension or privacy mode is blocking it. Retry ' +
+        'in a private window with extensions disabled.'
+      );
+    } else if (had(function (a) { return a.status === 403; })) {
+      report.notes.push(
+        'The API answered 403. That is a firewall or authorization refusal ' +
+        'rather than a wrong URL' +
+        (report.wafToken === 'absent' ? ', and no AWS WAF token was available to send.' : '.')
+      );
+    } else if (had(function (a) { return a.status === 401; })) {
+      report.notes.push(
+        'The API answered 401, so the endpoint is right but the session token ' +
+        'was rejected. Sign out and back in at web.gc.com/login, then retry.'
+      );
+    } else if (had(function (a) { return a.html; })) {
+      report.notes.push(
+        'HTML came back where JSON was expected — usually a login page or a ' +
+        'firewall interstitial rather than the API.'
+      );
+    } else if (every(function (a) { return a.status === 404; })) {
+      report.notes.push(
+        'Everything answered 404, so the host is reachable but these paths are ' +
+        'wrong. The API has moved.'
+      );
+    }
+
+    report.notes.push(
+      'Next step: run the capture snippet, then __gcExtract.watch(), reload this ' +
+      'page, and run __gcExtract.stop(). It records the requests the app itself ' +
+      'makes — including the failing ones — which shows the real API host and paths.'
+    );
+
+    if (!report.tokenFound) {
+      report.notes.push(
+        'No session token was found in storage, so you are probably not signed ' +
+        'in on this tab. Sign in at web.gc.com/login and run this again.'
+      );
+    }
+  }
+
   console.log('%c[gc-extract] probing endpoints…', 'color:#0a7');
 
   describeEnvironment().then(function (env) {
     report.environment = env;
+    return wafToken();
+  }).then(function (token) {
+    wafTokenValue = token;
+    report.wafToken = token ? 'present' : 'absent';
+    if (!token && report.environment.storageKeys.some(function (k) { return /awswaf/i.test(k); })) {
+      report.notes.push(
+        'AWS WAF is in front of this site but no challenge token could be read. ' +
+        'That alone will make every API call fail, including the ones the web app ' +
+        'itself is waiting on — which would explain a permanent loading spinner.'
+      );
+    }
     return connect();
   }).then(function (ok) {
     if (!ok) {
-      var timedOut = Object.keys(report.routes).some(function (group) {
-        return report.routes[group].some(function (r) { return r.status === 'timeout'; });
-      });
-      report.notes.push(
-        timedOut
-          ? 'The API accepted the connection but never answered. That is a ' +
-            'GameChanger-side stall, not a problem with your account — try again later.'
-          : 'Could not authenticate against any known API base. Either you are not ' +
-            'signed in on this tab, or the API has moved. Run __gcExtract.watch() ' +
-            'from the capture snippet instead — it reads the real endpoints from the ' +
-            "app's own traffic."
-      );
-      if (!report.tokenFound) {
-        report.notes.push(
-          'No session token was found in storage, so you are probably not signed ' +
-          'in on this tab. Sign in at web.gc.com/login and run this again.'
-        );
-      }
+      interpretFailure();
       return null;
     }
     return probeGroup('me', ROUTES.me, {}).then(function (me) {
@@ -1381,11 +1616,19 @@ details[open] summary { margin-bottom: 0.6rem; }
 
   var VERSION = 1;
 
-  var API_BASES = [
-    'https://api.team-manager.gc.com',
-    'https://api.gc.com',
-    'https://api.team-manager.gc.com/v1'
-  ];
+  function apiBases() {
+    var bases = [
+      'https://api.team-manager.gc.com',
+      'https://api.gc.com',
+      'https://api.team-manager.gc.com/v1'
+    ];
+    // The API may also be proxied under the app's own origin, which sidesteps
+    // cross-origin restrictions entirely when it is.
+    if (/(^|\.)gc\.com$/i.test(location.hostname)) {
+      bases.push(location.origin + '/api', location.origin);
+    }
+    return bases;
+  }
 
   // Candidate paths per resource. `{...}` segments are filled from context.
   var ROUTES = {
@@ -1490,8 +1733,45 @@ details[open] summary { margin-bottom: 0.6rem; }
     return out;
   }
 
+  function cookieValue(name) {
+    var match = document.cookie.match(new RegExp('(?:^|;\\s*)' + name + '=([^;]*)'));
+    if (!match) return null;
+    try { return decodeURIComponent(match[1]); } catch (e) { return match[1]; }
+  }
+
+  // GameChanger sits behind AWS WAF, which issues a challenge token its API
+  // requires. Same-origin requests carry it as a cookie automatically;
+  // cross-origin ones have to send it as the x-aws-waf-token header.
+  function wafToken() {
+    try {
+      var integration = window.AwsWafIntegration;
+      if (integration && typeof integration.getToken === 'function') {
+        return Promise.resolve(integration.getToken()).then(
+          function (token) { return token || cookieValue('aws-waf-token'); },
+          function () { return cookieValue('aws-waf-token'); }
+        );
+      }
+    } catch (e) { /* integration not loaded */ }
+    return Promise.resolve(cookieValue('aws-waf-token'));
+  }
+
   function findTokens() {
     var found = [];
+
+    // GameChanger keeps the session under "eden-auth-tokens". Look there first
+    // so the access token wins over any stale JWT lying around in storage.
+    try {
+      var eden = window.localStorage.getItem('eden-auth-tokens');
+      if (eden) {
+        var parsed = JSON.parse(eden);
+        ['access_token', 'accessToken', 'access', 'token', 'id_token', 'idToken']
+          .forEach(function (key) {
+            if (parsed && looksLikeJwt(parsed[key])) found.push(parsed[key]);
+          });
+        harvestTokens(parsed, 0, found);
+      }
+    } catch (e) { /* absent or not JSON */ }
+
     [window.localStorage, window.sessionStorage].forEach(function (store) {
       if (!store) return;
       for (var i = 0; i < store.length; i++) {
@@ -1504,9 +1784,13 @@ details[open] summary { margin-bottom: 0.6rem; }
       try { v = decodeURIComponent(v); } catch (e) { /* leave raw */ }
       if (looksLikeJwt(v)) found.push(v);
     });
-    // Prefer the longest-lived token when several are present.
+    // Discovery order already puts the session token first; only demote the
+    // ones that have visibly expired, keeping that order otherwise.
     var unique = found.filter(function (t, i) { return found.indexOf(t) === i; });
-    return unique.sort(function (a, b) { return expiryOf(b) - expiryOf(a); });
+    var now = Date.now() / 1000;
+    var live = unique.filter(function (t) { return expiryOf(t) === 0 || expiryOf(t) > now; });
+    var stale = unique.filter(function (t) { return live.indexOf(t) < 0; });
+    return live.concat(stale);
   }
 
   function expiryOf(jwt) {
@@ -1532,6 +1816,7 @@ details[open] summary { margin-bottom: 0.6rem; }
     var headers = { Accept: 'application/json' };
     var auth = opts.auth || state.auth;
     if (auth) Object.keys(auth).forEach(function (k) { headers[k] = auth[k]; });
+    if (state.wafToken) headers['x-aws-waf-token'] = state.wafToken;
 
     var init = { method: 'GET', headers: headers, credentials: 'include' };
     var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -1641,13 +1926,27 @@ details[open] summary { margin-bottom: 0.6rem; }
 
   /* --------------------------------------------------------- watch / learn */
 
+  // Path segments that own the identifier following them, in REST style.
+  var COLLECTIONS = ['teams', 'games', 'events', 'players', 'users', 'persons',
+    'seasons', 'accounts', 'rosters', 'members', 'schedule'];
+
+  // Reads as a resource name rather than an identifier.
+  function wordlike(seg) {
+    return /^[a-z][a-z_-]{3,}$/i.test(seg) && /[aeiou]/i.test(seg);
+  }
+
   function templateOf(url) {
     try {
       var u = new URL(url);
-      var path = u.pathname.split('/').map(function (seg) {
+      var segments = u.pathname.split('/');
+      var path = segments.map(function (seg, i) {
         if (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(seg)) return '{id}';
         if (/^\d{4,}$/.test(seg)) return '{id}';
         if (/^[0-9a-f]{24,}$/i.test(seg)) return '{id}';
+        // Short ids like "t1" match no id format, so fall back to position:
+        // whatever follows a collection and does not read as a resource name.
+        var prev = segments[i - 1];
+        if (seg && prev && COLLECTIONS.indexOf(prev) >= 0 && !wordlike(seg)) return '{id}';
         return seg;
       }).join('/');
       return { origin: u.origin, path: path };
@@ -1673,7 +1972,12 @@ details[open] summary { margin-bottom: 0.6rem; }
     }[resource];
 
     var out = [];
-    state.observed.forEach(function (entry) {
+    // Routes the app got a 200 from are the strongest evidence, so try those
+    // first; the rest still beat guessing.
+    var ordered = state.observed.slice().sort(function (a, b) {
+      return (b.status === 200 ? 1 : 0) - (a.status === 200 ? 1 : 0);
+    });
+    ordered.forEach(function (entry) {
       if (!wanted.test(entry.path)) return;
       var path = placeholder ? entry.path.replace(/\{id\}/g, '{' + placeholder + '}') : entry.path;
       // A game-stats route carries both ids; the first is usually the team.
@@ -1688,16 +1992,21 @@ details[open] summary { margin-bottom: 0.6rem; }
   function watch() {
     if (state.watching) { log('already watching'); return; }
     state.watching = true;
+    // Failures are recorded too. When the app itself is broken, the requests
+    // that are failing are precisely the ones worth seeing.
     var record = function (url, status) {
-      if (status && status >= 400) return;
       var t = templateOf(url);
-      if (!t || !/gc\.com$/.test(new URL(t.origin).hostname.replace(/^.*?\./, '')) ) {
-        if (!t || t.origin.indexOf('gc.com') < 0) return;
-      }
-      if (t.origin.indexOf('gc.com') < 0) return;
-      if (!state.base) state.base = t.origin;
-      var known = state.observed.some(function (e) { return e.origin === t.origin && e.path === t.path; });
-      if (!known) { state.observed.push(t); log('learned', t.origin + t.path); }
+      // The page's own origin counts: the API may be proxied under it.
+      if (!t || (t.origin !== location.origin && t.origin.indexOf('gc.com') < 0)) return;
+      var known = state.observed.some(function (e) {
+        return e.origin === t.origin && e.path === t.path;
+      });
+      if (known) return;
+      t.status = status || 0;
+      state.observed.push(t);
+      // Prefer a dedicated API host over the page's own origin.
+      if (!state.base && t.origin !== location.origin) state.base = t.origin;
+      log('learned', t.status, t.origin + t.path);
     };
 
     window.fetch = function (input, init) {
@@ -1724,15 +2033,29 @@ details[open] summary { margin-bottom: 0.6rem; }
     state.watching = false;
     state.resolved = {};
     log('stopped. Learned ' + state.observed.length + ' route(s). Now run __gcExtract.run()');
-    return state.observed.map(function (e) { return e.origin + e.path; });
+    // Successful routes first — those are the ones worth reading.
+    return state.observed.slice().sort(function (a, b) {
+      return (b.status === 200 ? 1 : 0) - (a.status === 200 ? 1 : 0);
+    }).map(function (e) { return e.status + '  ' + e.origin + e.path; });
   }
 
   /* ---------------------------------------------------------- connect/crawl */
 
   function connect(options) {
+    return wafToken().then(function (token) {
+      if (token) {
+        state.wafToken = token;
+        log('using AWS WAF challenge token');
+      }
+      return connectWith(options);
+    });
+  }
+
+  function connectWith(options) {
     var tokens = findTokens();
     if (options && options.token) tokens = [options.token].concat(tokens);
-    var bases = state.base ? [state.base].concat(API_BASES) : API_BASES;
+    var all = apiBases();
+    var bases = state.base ? [state.base].concat(all) : all;
     var attempts = [];
     bases.forEach(function (base) {
       AUTH_STYLES.forEach(function (style) {

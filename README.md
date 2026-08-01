@@ -50,12 +50,38 @@ If that fails, the diagnostic below tells you which of these it is:
 | What the report says | What it means |
 |---|---|
 | `tokenFound: false` | Not signed in on that tab. Go to `web.gc.com/login`. |
+| `wafToken: "absent"` | The AWS WAF challenge token could not be minted — see below. |
+| `status: 403` + `x-amzn-waf-action` | The firewall refused the request, not a wrong URL. |
+| `status: 401` | Right endpoint, rejected session. Sign out and back in. |
 | `status: "timeout"` | GameChanger is stalling. Not your account; try later. |
-| `serviceWorkers: 1` or more | Stale cached build — the usual cause of a permanent spinner. Run `__gcUnstick()`, which clears the service worker and cache for the origin and reloads. It does not touch `localStorage`, so you stay signed in. |
+| `status: 0` everywhere | Blocked before a response could be read: host unreachable, or an extension blocking it. |
+| all `404` | Host is reachable but the paths have moved. |
+| `serviceWorkers: 1` or more | Stale cached build. Run `__gcUnstick()`, which clears the service worker and cache for the origin and reloads. It does not touch `localStorage`, so you stay signed in. |
 
-Ad blockers and strict privacy modes also block requests the app waits on, so a
-private window with extensions disabled is worth ruling out. GameChanger has
-recurring platform incidents, so an outage is a live possibility too.
+**AWS WAF.** GameChanger runs behind AWS WAF, which issues a challenge token
+that every API call must carry — as an `x-aws-waf-token` header cross-origin, or
+an `aws-waf-token` cookie same-origin. If that token cannot be minted, *every*
+request fails, including the ones the web app itself is waiting on. That
+presents as a spinner that never finishes. Both the capture script and the
+diagnostic obtain the token via `AwsWafIntegration.getToken()` when the site has
+loaded it, falling back to the cookie.
+
+Ad blockers and strict privacy modes block both the API calls and the WAF
+challenge, so a private window with extensions disabled is worth ruling out.
+GameChanger also has recurring platform incidents, so an outage is possible.
+
+### Finding the real endpoints when nothing answers
+
+`watch()` records the requests the app itself makes — **including the failing
+ones**, which is the point when the app is broken:
+
+```js
+__gcExtract.watch()   // then reload the page and let it try to load
+__gcExtract.stop()    // prints "<status>  <url>", successful routes first
+```
+
+That reveals the real API host and paths even when every request is being
+refused.
 
 ### If the capture comes back empty
 
@@ -129,6 +155,7 @@ node build.js       # inline src/* into gc-extract.html
 node test/smoke.js  # normalizer and exporters, in Node
 node test/ui.js     # drives the built page in Chromium (needs `npm i playwright`)
 node test/live.js   # runs the capture script against a stand-in API server
+node test/waf.js    # AWS WAF challenge, token discovery, watch() recording
 ```
 
 Edit files under `src/`, never `gc-extract.html` — it is generated.
@@ -163,6 +190,9 @@ covers endpoint discovery, the fallback chain, auth headers and route caching.
 - The capture depends on an undocumented API that its owners can change without
   notice. A large enough change will need the route lists in `src/capture.js`
   updated.
+- GameChanger's AWS WAF can refuse requests regardless of how correct the
+  endpoints are. Nothing here defeats a firewall — it just sends the challenge
+  token the site's own integration issues, the same way the web app does.
 - The crawler runs one request at a time with a short pause. A season of box
   scores takes a minute or two. That is deliberate.
 - It reads only what your own account can already see, and only through your own
