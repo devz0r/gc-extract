@@ -6,7 +6,8 @@
   "scripts": {
     "build": "node build.js",
     "test": "node test/smoke.js",
-    "test:ui": "node build.js && node test/ui.js"
+    "test:ui": "node build.js && node test/ui.js",
+    "test:live": "node test/live.js"
   },
   "license": "MIT"
 }

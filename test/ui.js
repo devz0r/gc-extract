@@ -250,6 +250,46 @@ assert "<v>9</v>" in batting and "<v>0.444</v>" in batting, "numbers stay numeri
     assert.ok(!snippet.includes('</scr' + 'ipt'), 'safe to inline');
   });
 
+  await test('carries a diagnostic snippet that reports shapes, not values', async () => {
+    const snippet = await page.textContent('#diagnose-source');
+    assert.ok(snippet.includes('__gcDiagnosis'), 'publishes its report');
+    assert.ok(snippet.includes('function sketch'), 'redacts through a type sketch');
+    assert.ok(!snippet.includes('</scr' + 'ipt'), 'safe to inline');
+    await page.evaluate(() => {
+      document.getElementById('copyDiagnose').closest('details').open = true;
+    });
+    await page.click('#copyDiagnose');
+    assert.ok(await page.isVisible('#copyDiagnose'));
+  });
+
+  await test('the redactor replaces values and collapses id-keyed maps', async () => {
+    // Runs the snippet's own sketch() over a payload shaped like a stats
+    // response and checks nothing identifying survives.
+    const out = await page.evaluate((source) => {
+      const sketch = new Function(
+        source.slice(source.indexOf('function looksLikeId'), source.indexOf('/* -------------------------------------------------------------- plumbing */')) +
+        '; return sketch;')();
+      return sketch({
+        players: {
+          '4f8a1c2d-1111-4b5a-9c3d-000000000001': { first_name: 'Ann', stats: { AB: 9, AVG: 0.444 } },
+          '4f8a1c2d-1111-4b5a-9c3d-000000000002': { first_name: 'Bo', stats: { AB: 6, AVG: 0.333 } }
+        },
+        team_name: 'Riverside Wildcats',
+        start: '2026-04-01T18:00:00Z'
+      }, 0);
+    }, await page.textContent('#diagnose-source'));
+
+    const json = JSON.stringify(out);
+    assert.ok(!json.includes('Ann') && !json.includes('Riverside'), 'no names survive: ' + json);
+    assert.ok(!json.includes('0.444') && !json.includes('9'), 'no stat values survive: ' + json);
+    assert.ok(!json.includes('000000000001'), 'no ids survive: ' + json);
+    assert.strictEqual(out.team_name, 'string');
+    assert.strictEqual(out.start, 'date-string');
+    assert.strictEqual(out.players['<entries>'], 2, 'id-keyed map collapsed to a count');
+    assert.strictEqual(out.players['<id>'].first_name, 'string');
+    assert.strictEqual(out.players['<id>'].stats.AVG, 'number', 'field names kept, values typed');
+  });
+
   await test('raises no page errors along the way', async () => {
     assert.deepStrictEqual(consoleErrors, []);
   });

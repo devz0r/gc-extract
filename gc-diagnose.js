@@ -1,0 +1,343 @@
+/*
+ * gc-extract endpoint diagnostic
+ * ------------------------------
+ * Paste into the browser console on a logged-in https://web.gc.com tab.
+ *
+ * Reports which of the candidate API routes actually answer, and the *shape* of
+ * what they return, so the crawler's route lists can be corrected from real
+ * data instead of guesses.
+ *
+ * It reports structure only. Every value is replaced by its type before the
+ * report is built, and anything that looks like an id is replaced by "<id>",
+ * so no names, stats, emails or team details appear in the output. Read it
+ * before sharing it — it prints to the console so you can.
+ */
+(function () {
+  'use strict';
+
+  var API_BASES = [
+    'https://api.team-manager.gc.com',
+    'https://api.gc.com',
+    'https://api.team-manager.gc.com/v1'
+  ];
+
+  // Lets the test suite point the probe at a stand-in server.
+  if (window.__gcDiagnoseBase) API_BASES.unshift(window.__gcDiagnoseBase);
+
+  var ROUTES = {
+    me: ['/me', '/users/me', '/user', '/users/self', '/accounts/me'],
+    teams: ['/teams', '/me/teams', '/users/me/teams', '/teams/mine',
+      '/users/{userId}/teams', '/user_teams'],
+    seasons: ['/teams/{teamId}/seasons', '/teams/{teamId}/season',
+      '/seasons?team_id={teamId}', '/teams/{teamId}/opponent_seasons'],
+    players: ['/teams/{teamId}/players', '/teams/{teamId}/roster',
+      '/teams/{teamId}/season_players', '/teams/{teamId}/members',
+      '/teams/{teamId}/player_profiles'],
+    schedule: ['/teams/{teamId}/schedule/events', '/teams/{teamId}/schedule',
+      '/teams/{teamId}/events', '/teams/{teamId}/games', '/events?team_id={teamId}'],
+    seasonStats: ['/teams/{teamId}/season-stats', '/teams/{teamId}/season_stats',
+      '/teams/{teamId}/stats', '/teams/{teamId}/stats/players',
+      '/teams/{teamId}/player-stats', '/teams/{teamId}/player_stats',
+      '/stats/teams/{teamId}', '/teams/{teamId}/seasons/{seasonId}/stats'],
+    gameStats: ['/games/{gameId}/stats', '/events/{gameId}/stats',
+      '/games/{gameId}/player-stats', '/games/{gameId}/player_stats',
+      '/teams/{teamId}/games/{gameId}/stats',
+      '/teams/{teamId}/schedule/events/{gameId}/stats',
+      '/games/{gameId}/box-score', '/games/{gameId}/boxscore',
+      '/events/{gameId}/box-score', '/games/{gameId}']
+  };
+
+  var AUTH_STYLES = [
+    { name: 'gc-token', build: function (t) { return { 'gc-token': t }; } },
+    { name: 'Authorization: Bearer', build: function (t) { return { Authorization: 'Bearer ' + t }; } },
+    { name: 'x-gc-token', build: function (t) { return { 'x-gc-token': t }; } },
+    { name: 'cookie only', build: function () { return {}; } }
+  ];
+
+  var report = {
+    generated: new Date().toISOString(),
+    origin: location.origin,
+    apiBase: null,
+    authHeader: null,
+    tokenFound: false,
+    observed: [],
+    routes: {},
+    notes: []
+  };
+
+  /* ------------------------------------------------------------ redaction */
+
+  function looksLikeId(value) {
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(value) ||
+      /^[0-9a-f]{16,}$/i.test(value) ||
+      /^\d{4,}$/.test(value);
+  }
+
+  // Used to decide whether an object is a record with named fields or a map
+  // keyed by an identifier. Matching id formats alone is not enough — a short
+  // key like "p1" is still an id — so anything that does not read as a field
+  // name is treated as identifying and gets collapsed away.
+  function keyLooksIdentifying(key) {
+    if (looksLikeId(key)) return true;
+    if (!/^[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)*$/.test(key)) return true;
+    return !/[aeiou]/i.test(key) || key.length < 4;
+  }
+
+  // Replaces every value with its type. Ids used as object keys become "<id>".
+  // Nothing that could identify a person or a team survives this.
+  function sketch(node, depth) {
+    depth = depth || 0;
+    if (node === null) return 'null';
+    if (depth > 4) return '…';
+
+    if (Array.isArray(node)) {
+      if (!node.length) return [];
+      return [sketch(node[0], depth + 1), '…x' + node.length];
+    }
+
+    var type = typeof node;
+    if (type !== 'object') {
+      if (type === 'string') {
+        if (looksLikeId(node)) return 'id';
+        // A numeric string still tells us the stat is delivered as text.
+        if (/^-?\d+(\.\d+)?$/.test(node)) return 'numeric-string';
+        if (/^\d{4}-\d{2}-\d{2}/.test(node)) return 'date-string';
+        return 'string';
+      }
+      return type;
+    }
+
+    var out = {};
+    var keys = Object.keys(node);
+    // Only collapse when the values are themselves structures. That keeps
+    // `{AB: 9, H: 3}` reporting its stat names, whose keys are short by nature.
+    var idKeys = keys.filter(function (key) {
+      return keyLooksIdentifying(key) && node[key] && typeof node[key] === 'object';
+    });
+    if (idKeys.length && idKeys.length >= keys.length * 0.5) {
+      // A map keyed by id: report one representative entry, not every player.
+      out['<id>'] = sketch(node[idKeys[0]], depth + 1);
+      out['<entries>'] = keys.length;
+      return out;
+    }
+    keys.slice(0, 40).forEach(function (key) {
+      out[key] = sketch(node[key], depth + 1);
+    });
+    if (keys.length > 40) out['…'] = keys.length - 40 + ' more keys';
+    return out;
+  }
+
+  /* -------------------------------------------------------------- plumbing */
+
+  var nativeFetch = window.fetch.bind(window);
+  var base = null;
+  var auth = null;
+
+  function get(path, overrides) {
+    var url = /^https?:/.test(path) ? path : (overrides && overrides.base || base) + path;
+    var headers = { Accept: 'application/json' };
+    var use = (overrides && overrides.auth) || auth || {};
+    Object.keys(use).forEach(function (k) { headers[k] = use[k]; });
+    return nativeFetch(url, { method: 'GET', headers: headers, credentials: 'include' })
+      .then(function (res) {
+        return res.text().then(function (body) {
+          var data = null;
+          try { data = JSON.parse(body); } catch (e) { /* not JSON */ }
+          return { status: res.status, ok: res.ok && data !== null, data: data };
+        });
+      })
+      .catch(function (err) {
+        return { status: 0, ok: false, data: null, error: String(err && err.message || err) };
+      });
+  }
+
+  function looksLikeJwt(v) {
+    return typeof v === 'string' && /^ey[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\./.test(v);
+  }
+
+  function harvest(value, depth, out) {
+    if (depth > 6 || value == null) return out;
+    if (typeof value === 'string') {
+      if (looksLikeJwt(value)) out.push(value);
+      else if (value.length < 200000 && /^[\[{]/.test(value.trim())) {
+        try { harvest(JSON.parse(value), depth + 1, out); } catch (e) { /* not JSON */ }
+      }
+      return out;
+    }
+    if (typeof value === 'object') {
+      Object.keys(value).forEach(function (k) { harvest(value[k], depth + 1, out); });
+    }
+    return out;
+  }
+
+  function findTokens() {
+    var found = [];
+    [window.localStorage, window.sessionStorage].forEach(function (store) {
+      if (!store) return;
+      for (var i = 0; i < store.length; i++) {
+        try { harvest(store.getItem(store.key(i)), 0, found); } catch (e) { /* skip */ }
+      }
+    });
+    document.cookie.split(';').forEach(function (pair) {
+      var v = pair.slice(pair.indexOf('=') + 1).trim();
+      try { v = decodeURIComponent(v); } catch (e) { /* raw */ }
+      if (looksLikeJwt(v)) found.push(v);
+    });
+    return found.filter(function (t, i) { return found.indexOf(t) === i; });
+  }
+
+  function idOf(obj) {
+    if (!obj || typeof obj !== 'object') return null;
+    var keys = ['id', '_id', 'uuid', 'team_id', 'teamId', 'game_id', 'gameId',
+      'event_id', 'eventId', 'season_id', 'seasonId'];
+    for (var i = 0; i < keys.length; i++) if (obj[keys[i]] != null) return String(obj[keys[i]]);
+    return null;
+  }
+
+  function asList(payload) {
+    if (!payload) return [];
+    if (Array.isArray(payload)) return payload;
+    if (typeof payload !== 'object') return [];
+    var keys = ['data', 'items', 'results', 'teams', 'events', 'games', 'players',
+      'schedule', 'seasons', 'records', 'rows'];
+    for (var i = 0; i < keys.length; i++) if (Array.isArray(payload[keys[i]])) return payload[keys[i]];
+    var best = [];
+    Object.keys(payload).forEach(function (k) {
+      if (Array.isArray(payload[k]) && payload[k].length > best.length) best = payload[k];
+    });
+    return best.length ? best : (payload.id ? [payload] : []);
+  }
+
+  /* ---------------------------------------------------------------- probing */
+
+  function connect() {
+    var tokens = findTokens();
+    report.tokenFound = tokens.length > 0;
+    if (!tokens.length) report.notes.push('No JWT found in storage; trying cookie auth only.');
+
+    var attempts = [];
+    API_BASES.forEach(function (b) {
+      AUTH_STYLES.forEach(function (style) {
+        if (style.name === 'cookie only') attempts.push({ base: b, style: style, token: null });
+        else tokens.slice(0, 2).forEach(function (t) {
+          attempts.push({ base: b, style: style, token: t });
+        });
+      });
+    });
+
+    var i = 0;
+    function next() {
+      if (i >= attempts.length) return Promise.resolve(false);
+      var a = attempts[i++];
+      var probe = ROUTES.me.concat(['/teams']);
+      var j = 0;
+      function tryPath() {
+        if (j >= probe.length) return next();
+        var path = probe[j++];
+        return get(path, { base: a.base, auth: a.style.build(a.token || '') }).then(function (res) {
+          if (!res.ok) return tryPath();
+          base = a.base;
+          auth = a.style.build(a.token || '');
+          report.apiBase = a.base;
+          report.authHeader = a.style.name;
+          return true;
+        });
+      }
+      return tryPath();
+    }
+    return next();
+  }
+
+  function probeGroup(name, templates, ctx) {
+    report.routes[name] = [];
+    var winner = null;
+    var i = 0;
+    function next() {
+      if (i >= templates.length) return Promise.resolve(winner);
+      var template = templates[i++];
+      var path = template.replace(/\{(\w+)\}/g, function (whole, key) {
+        return ctx[key] == null ? whole : encodeURIComponent(ctx[key]);
+      });
+      if (/\{\w+\}/.test(path)) {
+        report.routes[name].push({ route: template, status: 'skipped (no id available)' });
+        return next();
+      }
+      return get(path).then(function (res) {
+        var entry = { route: template, status: res.status };
+        if (res.ok) {
+          entry.shape = sketch(res.data, 0);
+          if (!winner) winner = res.data;
+        }
+        report.routes[name].push(entry);
+        return next();
+      });
+    }
+    return next();
+  }
+
+  console.log('%c[gc-extract] probing endpoints…', 'color:#0a7');
+
+  connect().then(function (ok) {
+    if (!ok) {
+      report.notes.push(
+        'Could not authenticate against any known API base. Either you are not ' +
+        'signed in on this tab, or the API has moved. Run __gcExtract.watch() ' +
+        'from the capture snippet instead — it reads the real endpoints from the ' +
+        "app's own traffic."
+      );
+      return null;
+    }
+    return probeGroup('me', ROUTES.me, {}).then(function (me) {
+      var ctx = { userId: idOf(me) || (me && idOf(me.user)) };
+      return probeGroup('teams', ROUTES.teams, ctx).then(function (teams) {
+        var list = asList(teams);
+        report.teamCount = list.length;
+        ctx.teamId = list.length ? idOf(list[0]) : null;
+        if (!ctx.teamId) report.notes.push('No team id found; team-scoped routes were skipped.');
+
+        return probeGroup('seasons', ROUTES.seasons, ctx).then(function (seasons) {
+          var seasonList = asList(seasons);
+          ctx.seasonId = seasonList.length ? idOf(seasonList[0]) : null;
+          return probeGroup('players', ROUTES.players, ctx);
+        }).then(function () {
+          return probeGroup('schedule', ROUTES.schedule, ctx);
+        }).then(function (schedule) {
+          var games = asList(schedule);
+          report.gameCount = games.length;
+          ctx.gameId = games.length ? idOf(games[0]) : null;
+          if (!ctx.gameId) report.notes.push('No game id found; box-score routes were skipped.');
+          return probeGroup('seasonStats', ROUTES.seasonStats, ctx);
+        }).then(function () {
+          return probeGroup('gameStats', ROUTES.gameStats, ctx);
+        });
+      });
+    });
+  }).then(function () {
+    var working = [];
+    Object.keys(report.routes).forEach(function (group) {
+      report.routes[group].forEach(function (entry) {
+        if (entry.status === 200) working.push(group + ': ' + entry.route);
+      });
+    });
+    report.summary = working.length
+      ? working
+      : ['No route answered 200. See notes.'];
+
+    var text = JSON.stringify(report, null, 2);
+    console.log('%c[gc-extract] endpoint report (structure only, no values):',
+      'color:#0a7;font-weight:bold');
+    console.log(text);
+
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () {
+        console.log('%c[gc-extract] copied to clipboard.', 'color:#0a7');
+      }, function () {
+        console.log('[gc-extract] clipboard blocked — copy the JSON above.');
+      });
+    }
+    window.__gcDiagnosis = report;
+    return report;
+  }).catch(function (err) {
+    console.error('[gc-extract] diagnostic failed:', err);
+  });
+})();

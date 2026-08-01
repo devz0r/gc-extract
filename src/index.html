@@ -46,12 +46,22 @@
   <details>
     <summary>Nothing came back? Teach the snippet your account's endpoints</summary>
     <p class="muted">
-      The snippet guesses among a list of known API paths. If GameChanger has changed them,
-      run <code>__gcExtract.watch()</code> in the console, click through a team, a season and
-      one box score in the app, then run <code>__gcExtract.stop()</code> followed by
-      <code>__gcExtract.run()</code>. It records the real endpoints from the app's own
-      traffic and crawls those instead.
+      The snippet tries a list of known API paths and keeps whichever answers. If GameChanger
+      has changed them, run <code>__gcExtract.watch()</code> in the console, click through a
+      team, a season and one box score in the app, then run <code>__gcExtract.stop()</code>
+      followed by <code>__gcExtract.run()</code>. It records the real endpoints from the app's
+      own traffic and crawls those instead.
     </p>
+    <p class="muted">
+      To find out which paths your account actually answers on, run the diagnostic. It reports
+      the API base, the auth header, which routes return 200, and the <em>shape</em> of each
+      response — field names and types only. Every value is replaced by its type and every id
+      by <code>&lt;id&gt;</code> first, so no names, stats or team details appear in it. It
+      prints to the console so you can read it before sharing it.
+    </p>
+    <button type="button" class="small" id="copyDiagnose">Copy diagnostic snippet</button>
+    <textarea id="diagnoseBox" class="hidden" rows="6" spellcheck="false"
+              aria-label="Diagnostic snippet"></textarea>
   </details>
 
   <details>
@@ -158,6 +168,7 @@
 
 <!-- The capture snippet, kept verbatim so the copy button hands over exactly what runs here. -->
 <script type="text/plain" id="capture-source">/*__CAPTURE_TEXT__*/</script>
+<script type="text/plain" id="diagnose-source">/*__DIAGNOSE_TEXT__*/</script>
 
 <script>/*__CAPTURE__*/</script>
 <script>/*__NORMALIZE__*/</script>

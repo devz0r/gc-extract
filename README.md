@@ -51,6 +51,34 @@ __gcExtract.stop()    // prints the endpoints it saw
 __gcExtract.run()     // crawls using those
 ```
 
+### Reporting which endpoints your account uses
+
+`gc-diagnose.js` (also behind **Copy diagnostic snippet** in the page) probes
+every candidate route and prints which ones answer, plus the shape of each
+response:
+
+```json
+{
+  "apiBase": "https://api.team-manager.gc.com",
+  "authHeader": "gc-token",
+  "summary": ["teams: /users/{userId}/teams", "gameStats: /events/{gameId}/stats"],
+  "routes": {
+    "gameStats": [{
+      "route": "/events/{gameId}/stats",
+      "status": 200,
+      "shape": { "players": { "<id>": { "offense": { "AB": "number", "H": "number" } } } }
+    }]
+  }
+}
+```
+
+It reports structure only. Every value is replaced by its type before the report
+is built, and any key that reads as an identifier rather than a field name is
+collapsed to `<id>`, so no names, stats, emails or team details appear in it. It
+prints to the console first so you can read it before sharing it. That output is
+enough to correct the route lists in `src/capture.js` without seeing anyone's
+data.
+
 ## What you get
 
 | Format    | Contents                                                              |
@@ -82,6 +110,7 @@ length, change `ERA_INNINGS` in `src/normalize.js` and rebuild.
 node build.js       # inline src/* into gc-extract.html
 node test/smoke.js  # normalizer and exporters, in Node
 node test/ui.js     # drives the built page in Chromium (needs `npm i playwright`)
+node test/live.js   # runs the capture script against a stand-in API server
 ```
 
 Edit files under `src/`, never `gc-extract.html` — it is generated.
@@ -89,6 +118,7 @@ Edit files under `src/`, never `gc-extract.html` — it is generated.
 | File                | Purpose                                                    |
 |---------------------|------------------------------------------------------------|
 | `src/capture.js`    | Runs on the GameChanger tab: endpoint discovery and crawling |
+| `src/diagnose.js`   | Reports which routes answer, and their shapes, with values redacted |
 | `src/normalize.js`  | Turns captured payloads into flat stat rows; aggregation     |
 | `src/export.js`     | XLSX (hand-rolled ZIP + OOXML), CSV, plaintext writers        |
 | `src/app.js`        | Filtering, preview, export wiring                             |
@@ -100,11 +130,21 @@ lets one code path handle stats keyed by player id, stats as arrays of records,
 and stat groups nested at varying depths. Unrecognised stats are passed through
 as columns rather than dropped, so this keeps working when GameChanger adds one.
 
+Because the real API is unreachable from CI, `test/live.js` stands up a mock
+that mimics its shapes — including resources that 404 on the first candidate
+path — and runs the actual capture script against it in a browser. That is what
+covers endpoint discovery, the fallback chain, auth headers and route caching.
+
 ## Caveats
 
+- **The route lists are reconstructed, not verified against a live account.**
+  They were never confirmed against GameChanger's real API, because the network
+  it lives on was unreachable from the machine this was built on. The discovery
+  list, `watch()` mode and the diagnostic all exist to absorb that; if the first
+  capture comes back empty, that is the most likely reason.
 - The capture depends on an undocumented API that its owners can change without
-  notice. The discovery list and `watch()` mode exist to absorb that, but a large
-  enough change will need the route lists in `src/capture.js` updated.
+  notice. A large enough change will need the route lists in `src/capture.js`
+  updated.
 - The crawler runs one request at a time with a short pause. A season of box
   scores takes a minute or two. That is deliberate.
 - It reads only what your own account can already see, and only through your own

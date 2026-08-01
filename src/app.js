@@ -529,18 +529,28 @@
       }
     });
 
-    $('copySnippet').addEventListener('click', function () {
-      var source = document.getElementById('capture-source').textContent;
-      var payload = source + '\n__gcExtract.run();';
-      navigator.clipboard.writeText(payload).then(function () {
-        setStatus('Snippet copied. Paste it into the console on web.gc.com.');
-      }, function () {
-        $('snippetBox').classList.remove('hidden');
-        $('snippetBox').value = payload;
-        $('snippetBox').select();
-        setStatus('Clipboard blocked — the snippet is selected below, copy it manually.');
+    // Opening this page over file:// leaves the clipboard API unavailable in
+    // some browsers, so a textarea fallback is always kept ready.
+    function wireCopy(buttonId, sourceId, boxId, suffix, message) {
+      $(buttonId).addEventListener('click', function () {
+        var payload = document.getElementById(sourceId).textContent + (suffix || '');
+        var fallback = function () {
+          $(boxId).classList.remove('hidden');
+          $(boxId).value = payload;
+          $(boxId).select();
+          setStatus('Clipboard blocked — the snippet is selected below, copy it manually.');
+        };
+        if (!navigator.clipboard) { fallback(); return; }
+        navigator.clipboard.writeText(payload).then(function () {
+          setStatus(message);
+        }, fallback);
       });
-    });
+    }
+
+    wireCopy('copySnippet', 'capture-source', 'snippetBox', '\n__gcExtract.run();',
+      'Snippet copied. Paste it into the console on web.gc.com.');
+    wireCopy('copyDiagnose', 'diagnose-source', 'diagnoseBox', '',
+      'Diagnostic copied. Paste it into the console on web.gc.com; it prints a report.');
 
     $('team').addEventListener('change', function (e) {
       state.teamId = e.target.value;
